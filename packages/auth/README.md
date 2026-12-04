@@ -11,7 +11,7 @@
 ## 浏览器端接入（PKCE + OIDC）
 
 ```ts
-import { completeAuthCallback, refreshAuthToken, startAuthLogin } from '@yunlefun/auth'
+import { completeAuthCallback, fetchUserInfo, refreshAuthToken, startAuthLogin } from '@yunlefun/auth'
 
 // 1. 发起登录（自动生成 PKCE S256 与 state 并存入 sessionStorage）
 await startAuthLogin({
@@ -25,7 +25,8 @@ await startAuthLogin({
 const result = await completeAuthCallback()
 if (result?.ok) {
   const { accessToken, refreshToken } = result.tokens
-  // ...
+  const userInfo = await fetchUserInfo(accessToken)
+  // userInfo.name / userInfo.picture / userInfo.preferredUsername
 }
 
 // 3. 刷新 token

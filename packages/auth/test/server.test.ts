@@ -152,6 +152,8 @@ describe('auth server verifier', () => {
         return new Response(JSON.stringify({
           sub: 'user_123',
           name: 'YunYou',
+          preferred_username: 'YunYouJun',
+          picture: 'https://api.yunle.fun/v1/avatars/a.webp',
           email: 'hi@yunle.fun',
           email_verified: true,
         }), { status: 200 })
@@ -161,6 +163,8 @@ describe('auth server verifier', () => {
     expect(info).toMatchObject({
       userId: 'user_123',
       name: 'YunYou',
+      preferredUsername: 'YunYouJun',
+      picture: 'https://api.yunle.fun/v1/avatars/a.webp',
       email: 'hi@yunle.fun',
       emailVerified: true,
     })

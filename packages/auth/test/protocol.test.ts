@@ -78,6 +78,25 @@ describe('auth protocol', () => {
     expect(url.searchParams.get('scope')).toBe('openid profile email')
     expect(url.searchParams.get('nonce')).toBe('nonce_1234567890abcdef')
     expect(url.searchParams.get('prompt')).toBe('login')
+    const combinedPromptUrl = new URL(buildAuthorizationUrl({
+      clientId: 'client-web',
+      redirectUri: 'https://todo.yunle.fun/auth/callback',
+      resource: 'https://todo-api.yunle.fun',
+      state: 'state_1234567890abcdef',
+      codeChallenge: challenge,
+      prompt: 'login select_account',
+    }))
+    expect(combinedPromptUrl.searchParams.get('prompt')).toBe('login select_account')
+
+    const arrayPromptUrl = new URL(buildAuthorizationUrl({
+      clientId: 'client-web',
+      redirectUri: 'https://todo.yunle.fun/auth/callback',
+      resource: 'https://todo-api.yunle.fun',
+      state: 'state_1234567890abcdef',
+      codeChallenge: challenge,
+      prompt: ['login', 'consent', 'select_account', 'login'],
+    }))
+    expect(arrayPromptUrl.searchParams.get('prompt')).toBe('login consent select_account')
   })
 
   it('rejects invalid resource or prompt in buildAuthorizationUrl', async () => {
@@ -97,6 +116,15 @@ describe('auth protocol', () => {
       state: 'state_1234567890abcdef',
       codeChallenge: challenge,
       prompt: 'none' as never,
+    })).toThrow('prompt')
+
+    expect(() => buildAuthorizationUrl({
+      clientId: 'client-web',
+      redirectUri: 'https://todo.yunle.fun/auth/callback',
+      resource: 'https://todo-api.yunle.fun',
+      state: 'state_1234567890abcdef',
+      codeChallenge: challenge,
+      prompt: 'login none' as never,
     })).toThrow('prompt')
   })
 

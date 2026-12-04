@@ -553,3 +553,14 @@ export async function completeAuthCallback(
     callback,
   }
 }
+
+export {
+  AuthVerificationError,
+  extractBearerToken,
+  fetchUserInfo,
+} from './userinfo'
+export type {
+  AuthVerificationErrorCode,
+  FetchUserInfoOptions,
+  VerifiedUserInfo,
+} from './userinfo'

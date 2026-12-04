@@ -4,11 +4,12 @@ import {
   completeAuthCallback,
   consumeAuthCallback,
   exchangeAuthCode,
+  fetchUserInfo,
   refreshAuthToken,
   startAuthLogin,
   YLF_AUTH_TRANSACTION_STORAGE_KEY,
 } from '../src/client'
-import { derivePkceChallenge, YLF_AUTH_ISSUER, YLF_AUTH_TOKEN_ENDPOINT } from '../src/protocol'
+import { derivePkceChallenge, YLF_AUTH_ISSUER, YLF_AUTH_TOKEN_ENDPOINT, YLF_AUTH_USERINFO_ENDPOINT } from '../src/protocol'
 
 function createMemoryStorage(): AuthStorage & { dump: () => Record<string, string> } {
   const map = new Map<string, string>()
@@ -130,8 +131,50 @@ describe('auth client PKCE flow', () => {
     expect(refreshed.accessToken).toBe('at.jwt.token')
     const refreshParams = new URLSearchParams(String(fetchMock.mock.calls[1]![1]?.body))
     expect(refreshParams.get('grant_type')).toBe('refresh_token')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(refreshParams.get('refresh_token')).toBe('rt-123')
     expect(refreshParams.get('resource')).toBe('https://todo-api.yunle.fun')
+  })
+
+  it('fetches sanitized OIDC userinfo from client entrypoint without jose', async () => {
+    const info = await fetchUserInfo('at-valid-token-123456', {
+      fetch: async (input, init) => {
+        expect(input).toBe(YLF_AUTH_USERINFO_ENDPOINT)
+        expect(init?.credentials).toBe('omit')
+        expect(init?.redirect).toBe('error')
+        return new Response(JSON.stringify({
+          sub: 'user_123',
+          name: '云游君',
+          nickname: '云游',
+          preferred_username: 'YunYouJun',
+          picture: 'https://api.yunle.fun/v1/avatars/avatar.webp',
+        }), { status: 200 })
+      },
+    })
+
+    expect(info).toMatchObject({
+      userId: 'user_123',
+      name: '云游君',
+      nickname: '云游',
+      preferredUsername: 'YunYouJun',
+      picture: 'https://api.yunle.fun/v1/avatars/avatar.webp',
+    })
+
+    const unsafeCloud = await fetchUserInfo('at-valid-token-123456', {
+      fetch: async () => new Response(JSON.stringify({
+        sub: 'user_123',
+        picture: 'cloud://env.bucket/avatars/a.png',
+      }), { status: 200 }),
+    })
+    expect(unsafeCloud.picture).toBeUndefined()
+
+    const unsafeJs = await fetchUserInfo('at-valid-token-123456', {
+      fetch: async () => new Response(JSON.stringify({
+        sub: 'user_123',
+        picture: 'javascript:alert(1)',
+      }), { status: 200 }),
+    })
+    expect(unsafeJs.picture).toBeUndefined()
   })
 
   it('scrubs auth callback query params while keeping unrelated query params and hash', async () => {

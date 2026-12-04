@@ -13,7 +13,14 @@ export const YLF_AUTH_CALLBACK_QUERY_KEYS = [
   'session_state',
 ] as const
 
-export type AuthPrompt = 'login' | 'consent' | 'select_account'
+export type AuthPromptToken = 'login' | 'consent' | 'select_account'
+export type AuthPrompt
+  = | AuthPromptToken
+    | 'login select_account'
+    | 'login consent'
+    | 'consent select_account'
+    | 'login consent select_account'
+    | readonly AuthPromptToken[]
 
 export interface AuthUrlSecurityOptions {
   allowLocalhostHttp?: boolean
@@ -62,7 +69,7 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
 const PKCE_VERIFIER_RE = /^[\w.~-]{43,128}$/
 const PKCE_CHALLENGE_RE = /^[\w-]{43,128}$/
 const STATE_RE = /^[\w.~-]{16,256}$/
-const VALID_PROMPTS = new Set<AuthPrompt>(['login', 'consent', 'select_account'])
+const VALID_PROMPTS = new Set<AuthPromptToken>(['login', 'consent', 'select_account'])
 const RESERVED_CALLBACK_KEYS = ['code', 'state', 'iss', 'error', 'error_description'] as const
 
 /**
@@ -214,6 +221,36 @@ export function normalizeScope(scope?: string | readonly string[]): string {
 }
 
 /**
+ * Normalizes and validates OIDC Core `prompt` values (supports space-delimited combinations or arrays).
+ */
+export function normalizePrompt(prompt: AuthPrompt): string {
+  const rawTokens = Array.isArray(prompt)
+    ? prompt.flatMap(entry => String(entry).split(/\s+/))
+    : typeof prompt === 'string'
+      ? prompt.split(/\s+/)
+      : []
+
+  const unique: AuthPromptToken[] = []
+  const seen = new Set<string>()
+  for (const token of rawTokens) {
+    const trimmed = token.trim()
+    if (!trimmed)
+      continue
+    if (!VALID_PROMPTS.has(trimmed as AuthPromptToken))
+      throw new Error(`Unsupported OIDC prompt: ${String(prompt)}`)
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed)
+      unique.push(trimmed as AuthPromptToken)
+    }
+  }
+
+  if (unique.length === 0)
+    throw new Error(`Unsupported OIDC prompt: ${String(prompt)}`)
+
+  return unique.join(' ')
+}
+
+/**
  * Builds an OAuth 2.1 / OIDC authorization URL matching auth.yunle.fun requirements.
  */
 export function buildAuthorizationUrl(options: BuildAuthorizationUrlOptions): string {
@@ -258,11 +295,8 @@ export function buildAuthorizationUrl(options: BuildAuthorizationUrlOptions): st
     url.searchParams.set('nonce', nonce)
   }
 
-  if (options.prompt !== undefined) {
-    if (!VALID_PROMPTS.has(options.prompt))
-      throw new Error(`Unsupported OIDC prompt: ${options.prompt}`)
-    url.searchParams.set('prompt', options.prompt)
-  }
+  if (options.prompt !== undefined)
+    url.searchParams.set('prompt', normalizePrompt(options.prompt))
 
   return url.toString()
 }
