@@ -4,7 +4,7 @@
   "private": true,
   "packageManager": "pnpm@10.13.1",
   "scripts": {
-    "build": "pnpm --filter cilicili --filter @yunlefun/types --filter @yunlefun/deploy --filter @yunlefun/sso --filter @yunlefun/server-session --filter @yunlefun/server-session-cloudbase --filter @yunlefun/support-client --filter ylf build",
+    "build": "pnpm --filter cilicili --filter @yunlefun/types --filter @yunlefun/deploy --filter @yunlefun/sso --filter @yunlefun/auth --filter @yunlefun/server-session --filter @yunlefun/server-session-cloudbase --filter @yunlefun/support-client --filter ylf build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && pnpm --filter @yunlefun/support-client typecheck",
     "test": "vitest"
