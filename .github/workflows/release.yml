@@ -27,6 +27,7 @@ on:
           - types
           - server-session
           - server-session-cloudbase
+          - auth
           - sso
           - support-client
 
@@ -120,6 +121,10 @@ jobs:
           else
             echo "无 build 脚本，跳过构建"
           fi
+
+      - name: Validate Auth SDK
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/auth'
+        run: pnpm exec vitest run packages/auth
 
       - name: Validate Support SDK
         if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/support-client'
