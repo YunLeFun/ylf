@@ -39,6 +39,7 @@ export {
   readSsoScope,
   SSO_QUERY_KEYS,
   SSO_REDIRECT_HASH_KEY,
+  YLF_DEFAULT_SSO_JWKS_URL,
 } from './protocol'
 export type {
   SsoFailureReason,

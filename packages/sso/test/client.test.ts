@@ -251,6 +251,7 @@ describe('adoptSsoCode', () => {
 
     expect(adopted).toBe(true)
     expect(signInWithCustomTicket).toHaveResolvedWith('cloudbase-ticket')
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe('https://api.yunle.fun/v1/auth/sso/tickets')
     const request = fetchImpl.mock.calls[0]?.[1]
     expect(JSON.parse(String(request?.body))).toEqual({
       action: 'exchangeSsoCode',

@@ -9,6 +9,8 @@
 import type { AcquisitionContext } from './acquisition'
 import { encodeAcquisitionContext } from './acquisition'
 
+export const YLF_DEFAULT_SSO_JWKS_URL = 'https://api.yunle.fun/v1/auth/sso/jwks'
+
 export const SSO_QUERY_KEYS = {
   clientId: 'client_id',
   redirectUri: 'redirect_uri',

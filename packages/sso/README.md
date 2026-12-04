@@ -92,7 +92,7 @@ const authorization = await requestHostSsoAuthorization({
 if (authorization?.ok) {
   // auth 必须是隔离、memory-only、persistence: 'none' 的 CloudBase 实例。
   const proof = await adoptSsoIdentityProof(auth, authorization, {
-    exchangeUrl: 'https://api.yunle.fun/sso-ticket',
+    exchangeUrl: 'https://api.yunle.fun/v1/auth/sso/tickets',
   })
   await fetch('/api/session/login', {
     method: 'POST',
@@ -114,7 +114,7 @@ const identity = await verifySsoIdentityProof(proof, {
   appId: 'cms',
   clientId: 'cms-web',
   issuer: 'https://www.yunle.fun',
-  jwksUrl: 'https://api.yunle.fun/sso-ticket',
+  jwksUrl: 'https://api.yunle.fun/v1/auth/sso/jwks',
 })
 ```
 

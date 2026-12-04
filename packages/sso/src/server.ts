@@ -11,6 +11,9 @@ import {
   customFetch,
   jwtVerify,
 } from 'jose'
+import { YLF_DEFAULT_SSO_JWKS_URL } from './protocol'
+
+export { YLF_DEFAULT_SSO_JWKS_URL }
 
 const IDENTITY_ASSERTION_TYPE = 'ylf-identity+jwt'
 const IDENTITY_ASSERTION_MAX_AGE_SECONDS = 300

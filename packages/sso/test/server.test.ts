@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   SsoIdentityProofError,
   verifySsoIdentityProof,
+  YLF_DEFAULT_SSO_JWKS_URL,
 } from '../src/server'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -14,7 +15,7 @@ const config = {
   appId: 'fc',
   clientId: 'cms-web',
   issuer: 'https://www.yunle.fun',
-  jwksUrl: 'https://api.yunle.fun/sso-ticket',
+  jwksUrl: YLF_DEFAULT_SSO_JWKS_URL,
 }
 
 async function assertion(overrides: Record<string, unknown> = {}): Promise<string> {

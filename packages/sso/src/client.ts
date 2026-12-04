@@ -13,7 +13,7 @@ import {
 } from './protocol'
 
 export const YLF_DEFAULT_SSO_ORIGIN = 'https://www.yunle.fun'
-export const YLF_DEFAULT_SSO_EXCHANGE_URL = 'https://api.yunle.fun/sso-ticket'
+export const YLF_DEFAULT_SSO_EXCHANGE_URL = 'https://api.yunle.fun/v1/auth/sso/tickets'
 
 const TRANSACTION_KEY = 'ylf:sso:v3:transaction'
 const TRANSACTION_TTL_MS = 10 * 60 * 1000
