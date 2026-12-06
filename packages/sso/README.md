@@ -1,5 +1,7 @@
 # @yunlefun/sso
 
+> **DEPRECATED（已废弃）**：请统一迁移至 `@yunlefun/auth`（基于 `https://auth.yunle.fun` 标准 OIDC + PKCE）。`https://api.yunle.fun/v1/auth/sso/tickets` 与 `/sso-ticket*` 已永久退役并返回 `404`。本包仅作兼容归档保留导出，不再新增接入。
+
 云乐坊第一方应用的跨站身份联邦。主站确认用户身份，子应用建立自己的 CloudBase 临时会话；应用自己的长期登录态由 `@yunlefun/server-session` 管理。
 
 > 仅用于受控的第一方 origin。面向第三方产品应使用标准 OAuth/OIDC 授权码流程。

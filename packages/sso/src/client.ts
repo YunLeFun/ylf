@@ -12,7 +12,9 @@ import {
   readSsoScope,
 } from './protocol'
 
+/** @deprecated `@yunlefun/sso` is deprecated; migrate to `@yunlefun/auth` (`https://auth.yunle.fun` OIDC + PKCE). */
 export const YLF_DEFAULT_SSO_ORIGIN = 'https://www.yunle.fun'
+/** @deprecated Historical `/v1/auth/sso/tickets` and `/sso-ticket*` on `api.yunle.fun` are permanently retired (`404`); migrate to `@yunlefun/auth`. */
 export const YLF_DEFAULT_SSO_EXCHANGE_URL = 'https://api.yunle.fun/v1/auth/sso/tickets'
 
 const TRANSACTION_KEY = 'ylf:sso:v3:transaction'

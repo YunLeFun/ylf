@@ -2,7 +2,8 @@
   "name": "@yunlefun/sso",
   "type": "module",
   "version": "0.7.0",
-  "description": "云乐坊（Yunle.fun）跨站 SSO：一处登录、各站免登的客户端与协议层",
+  "deprecated": "Use @yunlefun/auth (https://auth.yunle.fun OIDC + PKCE). Historical /v1/auth/sso/tickets and /sso-ticket* endpoints on api.yunle.fun are permanently retired (404).",
+  "description": "[DEPRECATED] 请迁移至 @yunlefun/auth（https://auth.yunle.fun OIDC + PKCE）；历史 /v1/auth/sso/tickets 与 /sso-ticket* 已永久退役（404）",
   "license": "MIT",
   "repository": {
     "type": "git",
