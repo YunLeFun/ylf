@@ -3,6 +3,11 @@
 .build/
 .swiftpm/
 
+# Android / Gradle
+packages/android-auth/.gradle/
+packages/android-auth/**/build/
+packages/android-auth/local.properties
+
 # node
 node_modules
 dist

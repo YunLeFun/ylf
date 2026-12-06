@@ -1,0 +1,48 @@
+name: Apple Auth
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - Package.swift
+      - packages/apple-auth/**
+      - packages/auth-conformance/**
+      - .github/workflows/apple-auth.yml
+  pull_request:
+    paths:
+      - Package.swift
+      - packages/apple-auth/**
+      - packages/auth-conformance/**
+      - .github/workflows/apple-auth.yml
+
+permissions:
+  contents: read
+
+jobs:
+  swift:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Verify conformance fixture copy is in sync
+        run: diff -u packages/auth-conformance/fixtures.json packages/apple-auth/Tests/YunleAuthTests/Fixtures/conformance-fixtures.json
+
+      - name: Run YunleAuthTests
+        run: swift test --filter YunleAuthTests
+
+      - name: Build YunleAuth with Swift 5 complete concurrency checking
+        run: swift build --target YunleAuth -Xswiftc -strict-concurrency=complete
+
+      - name: Build YunleAuth with Swift 6 language mode
+        run: swift build --target YunleAuth -Xswiftc -swift-version -Xswiftc 6
+
+      - name: Build YunleAuth with APPLICATION_EXTENSION_API_ONLY=YES
+        run: swift build --target YunleAuth -Xswiftc -application-extension
+
+      - name: Build iOS Simulator targets
+        run: |
+          trap 'rm -rf "$RUNNER_TEMP/apple-auth" "$RUNNER_TEMP/apple-auth-ext"' EXIT
+          xcodebuild -scheme YunleAuth -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/apple-auth" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -scheme YunleAuthBrowser -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/apple-auth" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -scheme YunleAuth -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/apple-auth-ext" CODE_SIGNING_ALLOWED=NO APPLICATION_EXTENSION_API_ONLY=YES build

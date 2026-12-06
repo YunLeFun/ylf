@@ -1,0 +1,35 @@
+name: Android Auth
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/android-auth/**
+      - packages/auth-conformance/**
+      - .github/workflows/android-auth.yml
+  pull_request:
+    paths:
+      - packages/android-auth/**
+      - packages/auth-conformance/**
+      - .github/workflows/android-auth.yml
+
+permissions:
+  contents: read
+
+jobs:
+  gradle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Run unit tests and assemble release AAR
+        working-directory: packages/android-auth
+        run: ./gradlew :auth:testDebugUnitTest :auth:assembleRelease --no-daemon
