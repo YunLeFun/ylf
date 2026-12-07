@@ -17,7 +17,10 @@ import {
 } from './client'
 import {
   decodeJwtExpMs,
+  hasAuthHintCookie,
+  normalizePrompt,
   sanitizeReturnPath,
+  YLF_AUTH_HINT_COOKIE,
   YLF_AUTH_ISSUER,
   YLF_PLATFORM_API_RESOURCE,
 } from './protocol'
@@ -31,6 +34,13 @@ export interface StoredAuthSession {
   accessToken: string
   refreshToken: string
   expiresAt: number
+}
+
+export type BrowserAutoLoginMode = 'off' | 'hint'
+
+export interface TrySilentLoginOptions {
+  returnTo?: string
+  force?: boolean
 }
 
 export interface BrowserAuthClientOptions {
@@ -48,6 +58,11 @@ export interface BrowserAuthClientOptions {
   storageKey?: string
   transactionStorage?: AuthStorage
   transactionStorageKey?: string
+  autoLogin?: BrowserAutoLoginMode
+  authHintCookieName?: string
+  autoLoginAttemptStorage?: AuthStorage
+  autoLoginAttemptStorageKey?: string
+  readCookie?: () => string
   refreshLeewayMs?: number
   defaultExpiresInSeconds?: number
   blockedReturnPaths?: readonly string[]
@@ -85,6 +100,8 @@ export type CompleteBrowserCallbackResult
     ok: false
     error: string
     errorDescription?: string
+    silent?: boolean
+    returnTo?: string
   }
 
 export interface BrowserAuthClient {
@@ -93,6 +110,7 @@ export interface BrowserAuthClient {
   clearSession: () => void
   getAccessToken: (options?: { forceRefresh?: boolean }) => Promise<string | null>
   login: (options?: BrowserLoginOptions) => Promise<StartAuthLoginResult>
+  trySilentLogin: (options?: TrySilentLoginOptions) => Promise<StartAuthLoginResult | null>
   completeCallback: (options?: CompleteAuthCallbackOptions) => Promise<CompleteBrowserCallbackResult | null>
   fetchUserInfo: (options?: FetchUserInfoOptions) => Promise<VerifiedUserInfo | null>
   logout: (options?: BrowserLogoutOptions) => string | null
@@ -180,6 +198,12 @@ function extractCallbackPathname(redirectUri: string): string | null {
   }
 }
 
+function normalizeRoutePathname(pathname: string): string {
+  if (pathname === '/')
+    return '/'
+  return pathname.replace(/\/+$/, '') || '/'
+}
+
 function computeExpiresAt(
   tokens: Pick<AuthTokenResponse, 'accessToken' | 'expiresIn'>,
   nowMs: number,
@@ -204,6 +228,9 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
   const defaultScope = options.scope ?? DEFAULT_SCOPE
   const storage = options.storage ?? null
   const storageKey = options.storageKey?.trim() || `ylf:auth:v1:session:${clientId}`
+  const autoLogin = options.autoLogin ?? 'off'
+  const authHintCookieName = options.authHintCookieName?.trim() || YLF_AUTH_HINT_COOKIE
+  const attemptKey = options.autoLoginAttemptStorageKey?.trim() || `ylf:auth:v1:auto-login:${clientId}`
   const refreshLeewayMs = options.refreshLeewayMs ?? DEFAULT_REFRESH_LEEWAY_MS
   const defaultExpiresInSeconds = options.defaultExpiresInSeconds ?? DEFAULT_EXPIRES_IN_SECONDS
   const now = options.now ?? Date.now
@@ -212,6 +239,72 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
   let memorySession: StoredAuthSession | null = null
   let sessionEpoch = 0
   let inflightRefresh: Promise<string | null> | null = null
+
+  function resolveAttemptStorage(): AuthStorage | null {
+    if (options.autoLoginAttemptStorage)
+      return options.autoLoginAttemptStorage
+    if (options.transactionStorage)
+      return options.transactionStorage
+    try {
+      return globalThis.window?.sessionStorage ?? null
+    }
+    catch {
+      return null
+    }
+  }
+
+  function readAttemptFlag(): string | null {
+    const attemptStorage = resolveAttemptStorage()
+    if (!attemptStorage)
+      return null
+    try {
+      return attemptStorage.getItem(attemptKey)
+    }
+    catch {
+      return null
+    }
+  }
+
+  function writeAttemptFlag(value: 'attempted' | 'logged_out'): void {
+    const attemptStorage = resolveAttemptStorage()
+    if (!attemptStorage)
+      return
+    try {
+      attemptStorage.setItem(attemptKey, value)
+    }
+    catch {
+      // Ignore storage write restrictions
+    }
+  }
+
+  function clearAttemptFlag(): void {
+    const attemptStorage = resolveAttemptStorage()
+    if (!attemptStorage)
+      return
+    try {
+      attemptStorage.removeItem(attemptKey)
+    }
+    catch {
+      // Ignore storage removal restrictions
+    }
+  }
+
+  function tryResolveRedirectUri(): string | undefined {
+    try {
+      return resolveStringOrFactory(options.redirectUri, '/auth/callback')
+    }
+    catch {
+      return undefined
+    }
+  }
+
+  function isOnCallbackRoute(): boolean {
+    const pathname = globalThis.window?.location?.pathname
+    if (typeof pathname !== 'string' || !pathname)
+      return false
+    const callbackPath = extractCallbackPathname(tryResolveRedirectUri() ?? '') ?? '/auth/callback'
+    return normalizeRoutePathname(pathname) === normalizeRoutePathname(callbackPath)
+  }
 
   function ensureHydrated(): StoredAuthSession | null {
     if (!hydrated) {
@@ -341,6 +434,12 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
       blockedPaths: blockedReturnPaths,
     })
 
+    const normalizedPrompt = loginOptions.prompt !== undefined
+      ? normalizePrompt(loginOptions.prompt)
+      : undefined
+    if (normalizedPrompt !== 'none')
+      clearAttemptFlag()
+
     return startAuthLogin({
       clientId,
       redirectUri,
@@ -361,6 +460,31 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
     })
   }
 
+  async function trySilentLogin(silentOptions: TrySilentLoginOptions = {}): Promise<StartAuthLoginResult | null> {
+    if (getSession()?.accessToken)
+      return null
+    if (isOnCallbackRoute())
+      return null
+
+    if (silentOptions.force !== true) {
+      if (autoLogin !== 'hint')
+        return null
+      const cookieString = options.readCookie
+        ? options.readCookie()
+        : (globalThis.document?.cookie ?? '')
+      if (!hasAuthHintCookie(cookieString, authHintCookieName))
+        return null
+      if (readAttemptFlag())
+        return null
+    }
+
+    writeAttemptFlag('attempted')
+    return login({
+      prompt: 'none',
+      returnTo: silentOptions.returnTo,
+    })
+  }
+
   async function completeCallback(
     callbackOptions: CompleteAuthCallbackOptions = {},
   ): Promise<CompleteBrowserCallbackResult | null> {
@@ -376,9 +500,24 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
     })
     if (!result)
       return null
-    if (!result.ok)
-      return result
+    if (!result.ok) {
+      const blockedReturnPaths = resolveBlockedPaths(tryResolveRedirectUri())
+      const returnTo = result.returnTo !== undefined
+        ? sanitizeReturnPath(result.returnTo, {
+            fallback: '/',
+            blockedPaths: blockedReturnPaths,
+          })
+        : undefined
+      return {
+        ok: false,
+        error: result.error,
+        ...(result.errorDescription ? { errorDescription: result.errorDescription } : {}),
+        ...(result.silent ? { silent: true } : {}),
+        ...(returnTo !== undefined ? { returnTo } : {}),
+      }
+    }
 
+    clearAttemptFlag()
     const session: StoredAuthSession = {
       accessToken: result.tokens.accessToken,
       refreshToken: result.tokens.refreshToken ?? '',
@@ -428,6 +567,7 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
   }
 
   function logout(logoutOptions: BrowserLogoutOptions = {}): string | null {
+    writeAttemptFlag('logged_out')
     clearSession()
     if (logoutOptions.localOnly === true)
       return null
@@ -451,6 +591,7 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
     clearSession,
     getAccessToken,
     login,
+    trySilentLogin,
     completeCallback,
     fetchUserInfo: fetchCurrentUserInfo,
     logout,

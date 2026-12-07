@@ -6,6 +6,15 @@ export const YLF_AUTH_JWKS_URI = 'https://auth.yunle.fun/api/auth/jwks'
 export const YLF_AUTH_USERINFO_ENDPOINT = 'https://auth.yunle.fun/api/auth/oauth2/userinfo'
 export const YLF_AUTH_LOGOUT_ENDPOINT = 'https://auth.yunle.fun/logout'
 export const YLF_PLATFORM_API_RESOURCE = 'https://api.yunle.fun'
+export const YLF_AUTH_HINT_COOKIE = 'ylf_auth_hint'
+export const YLF_SILENT_AUTH_ERROR_CODES = [
+  'login_required',
+  'consent_required',
+  'interaction_required',
+  'account_selection_required',
+] as const
+
+export type AuthSilentErrorCode = (typeof YLF_SILENT_AUTH_ERROR_CODES)[number]
 
 export const YLF_AUTH_CALLBACK_QUERY_KEYS = [
   'code',
@@ -17,7 +26,7 @@ export const YLF_AUTH_CALLBACK_QUERY_KEYS = [
 ] as const
 
 export type AuthScreenHint = 'login' | 'signup'
-export type AuthPromptToken = 'login' | 'consent' | 'select_account'
+export type AuthPromptToken = 'none' | 'login' | 'consent' | 'select_account'
 export type AuthPrompt
   = | AuthPromptToken
     | 'login select_account'
@@ -87,8 +96,9 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
 const PKCE_VERIFIER_RE = /^[\w.~-]{43,128}$/
 const PKCE_CHALLENGE_RE = /^[\w-]{43,128}$/
 const STATE_RE = /^[\w.~-]{16,256}$/
-const VALID_PROMPTS = new Set<AuthPromptToken>(['login', 'consent', 'select_account'])
+const VALID_PROMPTS = new Set<AuthPromptToken>(['none', 'login', 'consent', 'select_account'])
 const VALID_SCREEN_HINTS = new Set<AuthScreenHint>(['login', 'signup'])
+const SILENT_AUTH_ERROR_SET = new Set<string>(YLF_SILENT_AUTH_ERROR_CODES)
 const RESERVED_CALLBACK_KEYS = ['code', 'state', 'iss', 'error', 'error_description'] as const
 const PLACEHOLDER_EMAIL_DOMAINS = ['@auth.invalid', '@phone.auth.invalid'] as const
 
@@ -267,6 +277,9 @@ export function normalizePrompt(prompt: AuthPrompt): string {
   if (unique.length === 0)
     throw new Error(`Unsupported OIDC prompt: ${String(prompt)}`)
 
+  if (seen.has('none') && unique.length > 1)
+    throw new Error('OIDC prompt "none" cannot be combined with other prompt values')
+
   return unique.join(' ')
 }
 
@@ -315,12 +328,15 @@ export function buildAuthorizationUrl(options: BuildAuthorizationUrlOptions): st
     url.searchParams.set('nonce', nonce)
   }
 
-  if (options.prompt !== undefined)
-    url.searchParams.set('prompt', normalizePrompt(options.prompt))
+  const normalizedPrompt = options.prompt !== undefined ? normalizePrompt(options.prompt) : undefined
+  if (normalizedPrompt !== undefined)
+    url.searchParams.set('prompt', normalizedPrompt)
 
   if (options.screenHint !== undefined) {
     if (!VALID_SCREEN_HINTS.has(options.screenHint))
       throw new Error(`Unsupported OIDC screenHint: ${String(options.screenHint)}`)
+    if (normalizedPrompt === 'none')
+      throw new Error('OIDC prompt "none" cannot be combined with screenHint')
     url.searchParams.set('screen_hint', options.screenHint)
   }
 
@@ -428,6 +444,38 @@ export function isPlaceholderAuthEmail(email: string | null | undefined): boolea
     return false
   const lower = email.trim().toLowerCase()
   return PLACEHOLDER_EMAIL_DOMAINS.some(suffix => lower.endsWith(suffix))
+}
+
+/**
+ * Detects whether an OAuth callback error code is an expected silent prompt=none outcome.
+ */
+export function isSilentAuthError(error: string | null | undefined): error is AuthSilentErrorCode {
+  return typeof error === 'string' && SILENT_AUTH_ERROR_SET.has(error)
+}
+
+/**
+ * Checks whether the parent-domain auth hint cookie (`ylf_auth_hint=1`) is present.
+ */
+export function hasAuthHintCookie(
+  cookieString: string | null | undefined = globalThis.document?.cookie,
+  cookieName: string = YLF_AUTH_HINT_COOKIE,
+): boolean {
+  if (typeof cookieString !== 'string' || !cookieString || !cookieName)
+    return false
+
+  for (const segment of cookieString.split(';')) {
+    const eqIndex = segment.indexOf('=')
+    if (eqIndex <= 0)
+      continue
+    const name = segment.slice(0, eqIndex).trim()
+    if (name !== cookieName)
+      continue
+    const value = segment.slice(eqIndex + 1).trim()
+    if (value === '1')
+      return true
+  }
+
+  return false
 }
 
 /**

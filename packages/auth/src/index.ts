@@ -35,9 +35,11 @@ export {
   derivePkceChallenge,
   encodeBase64Url,
   generateRandomBase64Url,
+  hasAuthHintCookie,
   isPkceVerifier,
   isPlaceholderAuthEmail,
   isSecureAuthUrl,
+  isSilentAuthError,
   normalizeIssuerUrl,
   normalizePrompt,
   normalizeScope,
@@ -46,6 +48,7 @@ export {
   sanitizeReturnPath,
   YLF_AUTH_AUTHORIZE_ENDPOINT,
   YLF_AUTH_CALLBACK_QUERY_KEYS,
+  YLF_AUTH_HINT_COOKIE,
   YLF_AUTH_ISSUER,
   YLF_AUTH_JWKS_URI,
   YLF_AUTH_LOGOUT_ENDPOINT,
@@ -53,6 +56,7 @@ export {
   YLF_AUTH_TOKEN_ENDPOINT,
   YLF_AUTH_USERINFO_ENDPOINT,
   YLF_PLATFORM_API_RESOURCE,
+  YLF_SILENT_AUTH_ERROR_CODES,
 } from './protocol'
 export type {
   AuthEndpointOverrides,
@@ -61,6 +65,7 @@ export type {
   AuthPrompt,
   AuthPromptToken,
   AuthScreenHint,
+  AuthSilentErrorCode,
   AuthUrlSecurityOptions,
   BuildAuthorizationUrlOptions,
   BuildLogoutUrlOptions,
@@ -70,8 +75,10 @@ export { createBrowserAuthClient } from './session'
 export type {
   BrowserAuthClient,
   BrowserAuthClientOptions,
+  BrowserAutoLoginMode,
   BrowserLoginOptions,
   BrowserLogoutOptions,
   CompleteBrowserCallbackResult,
   StoredAuthSession,
+  TrySilentLoginOptions,
 } from './session'

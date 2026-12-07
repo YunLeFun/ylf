@@ -189,6 +189,50 @@ describe('auth client PKCE flow', () => {
     expect(userInfo.phoneNumber).toBe('13800000000')
   })
 
+  it('propagates silent flag and trusted returnTo on matching error callback only', async () => {
+    const storage = createMemoryStorage()
+    const { state } = await startAuthLogin({
+      clientId: 'ai-sfc-web',
+      redirectUri: 'https://ai-sfc.yunle.fun/auth/callback',
+      resource: 'https://api.yunle.fun',
+      prompt: 'none',
+      returnTo: '/history?tab=2',
+      storage,
+      navigate: () => {},
+    })
+
+    const silentError = consumeAuthCallback({
+      search: `?error=login_required&error_description=Login%20required&state=${encodeURIComponent(state)}`,
+      storage,
+    })
+    expect(silentError).toEqual({
+      ok: false,
+      error: 'login_required',
+      errorDescription: 'Login required',
+      silent: true,
+      returnTo: '/history?tab=2',
+    })
+
+    // Mismatched state must NOT inherit returnTo or silent metadata
+    const forgedStart = await startAuthLogin({
+      clientId: 'ai-sfc-web',
+      redirectUri: 'https://ai-sfc.yunle.fun/auth/callback',
+      resource: 'https://api.yunle.fun',
+      prompt: 'none',
+      returnTo: '/secret',
+      storage,
+      navigate: () => {},
+    })
+    expect(forgedStart.state).toBeTruthy()
+    expect(consumeAuthCallback({
+      search: '?error=login_required&state=forged-state',
+      storage,
+    })).toEqual({
+      ok: false,
+      error: 'login_required',
+    })
+  })
+
   it('fetches sanitized OIDC userinfo from client entrypoint without jose', async () => {
     const info = await fetchUserInfo('at-valid-token-123456', {
       fetch: async (input, init) => {

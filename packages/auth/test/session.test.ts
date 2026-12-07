@@ -225,6 +225,91 @@ describe('browser auth session client', () => {
     expect(parsedLogout.searchParams.get('post_logout_redirect_uri')).toBe('https://www.yunle.fun/login')
   })
 
+  it('supports hint-gated trySilentLogin, prevents repeat/logout/callback loops, and handles silent error callback', async () => {
+    const storage = createMemoryStorage()
+    const txStorage = createMemoryStorage()
+    const attemptStorage = createMemoryStorage()
+    let cookieString = ''
+    let navigatedUrl = ''
+    const now = 1_700_000_000_000
+
+    const client = createBrowserAuthClient({
+      clientId: 'ai-sfc-web',
+      redirectUri: 'https://ai-sfc.yunle.fun/auth/callback',
+      postLogoutRedirectUri: 'https://ai-sfc.yunle.fun/',
+      storage,
+      transactionStorage: txStorage,
+      autoLogin: 'hint',
+      autoLoginAttemptStorage: attemptStorage,
+      readCookie: () => cookieString,
+      now: () => now,
+      navigate: (url) => {
+        navigatedUrl = url
+      },
+      fetch: async () => new Response(JSON.stringify({
+        access_token: 'at-silent',
+        token_type: 'Bearer',
+        expires_in: 3600,
+      }), { status: 200 }),
+    })
+
+    // 1. Without hint cookie, trySilentLogin is a no-op
+    await expect(client.trySilentLogin({ returnTo: '/gallery' })).resolves.toBeNull()
+    expect(navigatedUrl).toBe('')
+
+    // 2. With ylf_auth_hint=1, triggers prompt=none once per session
+    cookieString = 'ylf_auth_hint=1'
+    const firstAttempt = await client.trySilentLogin({ returnTo: '/gallery' })
+    expect(firstAttempt?.state).toBeTruthy()
+    expect(new URL(navigatedUrl).searchParams.get('prompt')).toBe('none')
+
+    // Second attempt in same session is deduplicated
+    await expect(client.trySilentLogin({ returnTo: '/gallery' })).resolves.toBeNull()
+
+    // Silent failure callback returns silent + sanitized returnTo without clearing session error unexpectedly
+    const silentErr = await client.completeCallback({
+      search: `?error=login_required&state=${encodeURIComponent(firstAttempt!.state)}`,
+      scrubUrl: false,
+    })
+    expect(silentErr).toEqual({
+      ok: false,
+      error: 'login_required',
+      silent: true,
+      returnTo: '/gallery',
+    })
+    // Attempt marker stays set after silent failure to avoid looping
+    await expect(client.trySilentLogin({ returnTo: '/gallery' })).resolves.toBeNull()
+
+    // 3. Explicit login resets attempt marker, and success clears marker too
+    const explicit = await client.login({ returnTo: '/history', screenHint: 'login' })
+    expect(attemptStorage.getItem('ylf:auth:v1:auto-login:ai-sfc-web')).toBeNull()
+    const okResult = await client.completeCallback({
+      search: `?code=code-ok&state=${encodeURIComponent(explicit.state)}&iss=${encodeURIComponent(YLF_AUTH_ISSUER)}`,
+      scrubUrl: false,
+    })
+    expect(okResult).toMatchObject({ ok: true, returnTo: '/history' })
+
+    // If session already exists, trySilentLogin skips
+    await expect(client.trySilentLogin()).resolves.toBeNull()
+
+    // 4. Logout marks logged_out so hint cookie does not immediately re-login
+    client.logout({ localOnly: true })
+    await expect(client.trySilentLogin()).resolves.toBeNull()
+
+    // 5. Does not run on the callback pathname
+    const originalWindow = globalThis.window
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { location: { pathname: '/auth/callback', origin: 'https://ai-sfc.yunle.fun', search: '', hash: '' } },
+    })
+    try {
+      await expect(client.trySilentLogin({ force: true })).resolves.toBeNull()
+    }
+    finally {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow })
+    }
+  })
+
   it('keeps jose strictly isolated to the server bundle', () => {
     const distDir = resolve(import.meta.dirname, '../dist')
     for (const file of ['index.mjs', 'protocol.mjs', 'client.mjs', 'session.mjs']) {

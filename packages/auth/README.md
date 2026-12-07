@@ -4,27 +4,32 @@
 
 ## 按需子路径导出（Tree-shakeable）
 
-| 子路径                    | 适用场景                                                                                                           | 依赖 `jose` |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------- |
-| `@yunlefun/auth/protocol` | 纯 URL 构造（授权 / 登出）、PKCE S256、安全回跳 `sanitizeReturnPath`、JWT `exp` 解码、占位邮箱判断                 | 否          |
-| `@yunlefun/auth/client`   | 浏览器单次 PKCE 登录 `startAuthLogin`、回调消费/换 token、刷新、登出与 `fetchUserInfo`                             | 否          |
-| `@yunlefun/auth/session`  | 框架无关浏览器会话管理器 `createBrowserAuthClient`（自动提前续期、并发折叠、`401` 清态、支持纯 SPA 与 Cookie BFF） | 否          |
-| `@yunlefun/auth/server`   | Edge / Node 服务端 EdDSA (`at+jwt`) JWKS 验签与 `fetchUserInfo`                                                    | 是          |
+| 子路径                    | 适用场景                                                                                                                                         | 依赖 `jose` |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| `@yunlefun/auth/protocol` | 纯 URL 构造（授权 / 登出）、PKCE S256、`prompt=none` / `ylf_auth_hint` Cookie 检测、安全回跳 `sanitizeReturnPath`、JWT `exp` 解码、占位邮箱判断  | 否          |
+| `@yunlefun/auth/client`   | 浏览器单次 PKCE 登录 `startAuthLogin`、回调消费/换 token、刷新、登出与 `fetchUserInfo`                                                           | 否          |
+| `@yunlefun/auth/session`  | 框架无关浏览器会话管理器 `createBrowserAuthClient`（自动提前续期、并发折叠、`autoLogin: 'hint'` 静默探测、`401` 清态、支持纯 SPA 与 Cookie BFF） | 否          |
+| `@yunlefun/auth/server`   | Edge / Node 服务端 EdDSA (`at+jwt`) JWKS 验签与 `fetchUserInfo`                                                                                  | 是          |
 
 ## 1. 纯 SPA 接入（`@yunlefun/auth/session`）
 
 ```ts
+import { isSilentAuthError } from '@yunlefun/auth/protocol'
 import { createBrowserAuthClient } from '@yunlefun/auth/session'
 
 export const auth = createBrowserAuthClient({
   clientId: 'ai-sfc-web',
   storage: localStorage, // 不传则仅保留在内存
+  autoLogin: 'hint', // 可选：仅当检测到父域 ylf_auth_hint=1 时才走 prompt=none 静默探测
   onChange(session) {
     // 同步响应式状态
   },
 })
 
-// 1. 发起登录（默认记录当前站内路径并拦截开放重定向 / 回调循环）
+// 0. 可选：按 hint 尝试一次无感登录（游客直接跳过，不闪屏）
+await auth.trySilentLogin()
+
+// 1. 发起显式登录（默认记录当前站内路径并拦截开放重定向 / 回调循环）
 await auth.login({ screenHint: 'login' })
 
 // 2. 在 /auth/callback 页面完成换取令牌并跳回原页面
@@ -33,11 +38,15 @@ if (result?.ok) {
   const user = await auth.fetchUserInfo()
   window.location.replace(result.returnTo)
 }
+else if (result && result.silent && isSilentAuthError(result.error)) {
+  // 静默探测未登录：静默退回原页面保持游客态
+  window.location.replace(result.returnTo ?? '/')
+}
 
 // 3. 请求业务 API 时自动在临近过期前刷新并折叠并发请求
 const token = await auth.getAccessToken()
 
-// 4. 清理本地会话并跳转中心退出登录
+// 4. 清理本地会话并跳转中心退出登录（同时清除父域 hint Cookie）
 auth.logout()
 ```
 

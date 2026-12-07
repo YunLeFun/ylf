@@ -7,6 +7,7 @@ import {
   isPkceVerifier,
   isSecureAuthUrl,
   normalizeIssuerUrl,
+  normalizePrompt,
   normalizeScope,
   parseAuthorizationCallback,
   resolveAuthEndpoints,
@@ -90,6 +91,8 @@ export type ConsumedAuthCallback
     ok: false
     error: string
     errorDescription?: string
+    silent?: boolean
+    returnTo?: string
   }
 
 export interface AuthTokenResponse {
@@ -136,6 +139,8 @@ export type CompleteAuthCallbackResult
     ok: false
     error: string
     errorDescription?: string
+    silent?: boolean
+    returnTo?: string
   }
 
 interface StoredAuthTransaction {
@@ -148,6 +153,7 @@ interface StoredAuthTransaction {
   state: string
   codeVerifier: string
   nonce?: string
+  silent?: boolean
   returnTo?: string
   createdAt: number
   expiresAt: number
@@ -211,6 +217,7 @@ function parseStoredTransaction(raw: string | null): StoredAuthTransaction | nul
     }
     return {
       ...(parsed as StoredAuthTransaction),
+      ...(parsed.silent === true ? { silent: true } : {}),
       ...(typeof parsed.returnTo === 'string' ? { returnTo: sanitizeReturnPath(parsed.returnTo) } : {}),
     }
   }
@@ -343,6 +350,9 @@ export async function startAuthLogin(options: StartAuthLoginOptions): Promise<St
   if (!Number.isFinite(ttlMs) || ttlMs <= 0)
     throw new Error('ttlMs must be a positive number')
 
+  const normalizedPrompt = options.prompt !== undefined ? normalizePrompt(options.prompt) : undefined
+  const silent = normalizedPrompt === 'none'
+
   const returnTo = options.returnTo !== undefined
     ? sanitizeReturnPath(options.returnTo, {
         fallback: '/',
@@ -360,6 +370,7 @@ export async function startAuthLogin(options: StartAuthLoginOptions): Promise<St
     state,
     codeVerifier,
     ...(nonce ? { nonce } : {}),
+    ...(silent ? { silent: true } : {}),
     ...(returnTo !== undefined ? { returnTo } : {}),
     createdAt: now,
     expiresAt: now + ttlMs,
@@ -417,11 +428,22 @@ export function consumeAuthCallback(options: ConsumeAuthCallbackOptions = {}): C
     }
   }
 
+  const now = (options.now ?? Date.now)()
+
   if (!parsed.ok) {
+    const transaction = parseStoredTransaction(rawTransaction)
+    const trustedTransaction = transaction
+      && now <= transaction.expiresAt
+      && parsed.state !== undefined
+      && parsed.state === transaction.state
+      ? transaction
+      : null
     return {
       ok: false,
       error: parsed.error,
       ...(parsed.errorDescription ? { errorDescription: parsed.errorDescription } : {}),
+      ...(trustedTransaction?.silent ? { silent: true } : {}),
+      ...(trustedTransaction?.returnTo ? { returnTo: trustedTransaction.returnTo } : {}),
     }
   }
 
@@ -434,7 +456,6 @@ export function consumeAuthCallback(options: ConsumeAuthCallbackOptions = {}): C
     }
   }
 
-  const now = (options.now ?? Date.now)()
   if (now > transaction.expiresAt) {
     return {
       ok: false,

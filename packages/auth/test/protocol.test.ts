@@ -5,9 +5,11 @@ import {
   decodeJwtExpMs,
   derivePkceChallenge,
   generateRandomBase64Url,
+  hasAuthHintCookie,
   isPkceVerifier,
   isPlaceholderAuthEmail,
   isSecureAuthUrl,
+  isSilentAuthError,
   normalizeIssuerUrl,
   parseAuthorizationCallback,
   resolveAuthEndpoints,
@@ -116,13 +118,23 @@ describe('auth protocol', () => {
       codeChallenge: challenge,
     })).toThrow('resource')
 
+    const silentUrl = new URL(buildAuthorizationUrl({
+      clientId: 'client-web',
+      redirectUri: 'https://todo.yunle.fun/auth/callback',
+      resource: 'https://todo-api.yunle.fun',
+      state: 'state_1234567890abcdef',
+      codeChallenge: challenge,
+      prompt: 'none',
+    }))
+    expect(silentUrl.searchParams.get('prompt')).toBe('none')
+
     expect(() => buildAuthorizationUrl({
       clientId: 'client-web',
       redirectUri: 'https://todo.yunle.fun/auth/callback',
       resource: 'https://todo-api.yunle.fun',
       state: 'state_1234567890abcdef',
       codeChallenge: challenge,
-      prompt: 'none' as never,
+      prompt: 'unknown' as never,
     })).toThrow('prompt')
 
     expect(() => buildAuthorizationUrl({
@@ -133,6 +145,16 @@ describe('auth protocol', () => {
       codeChallenge: challenge,
       prompt: 'login none' as never,
     })).toThrow('prompt')
+
+    expect(() => buildAuthorizationUrl({
+      clientId: 'client-web',
+      redirectUri: 'https://todo.yunle.fun/auth/callback',
+      resource: 'https://todo-api.yunle.fun',
+      state: 'state_1234567890abcdef',
+      codeChallenge: challenge,
+      prompt: 'none',
+      screenHint: 'login',
+    })).toThrow('screenHint')
 
     expect(() => buildAuthorizationUrl({
       clientId: 'client-web',
@@ -213,5 +235,20 @@ describe('auth protocol', () => {
       error: 'missing_state',
       errorDescription: 'Authorization callback is missing required state parameter',
     })
+  })
+
+  it('detects ylf_auth_hint cookie and silent OAuth error codes', () => {
+    expect(hasAuthHintCookie('foo=bar; ylf_auth_hint=1; baz=qux')).toBe(true)
+    expect(hasAuthHintCookie('other_ylf_auth_hint=1; ylf_auth_hint=0')).toBe(false)
+    expect(hasAuthHintCookie('ylf_auth_hint=')).toBe(false)
+    expect(hasAuthHintCookie('')).toBe(false)
+    expect(hasAuthHintCookie('custom_hint=1', 'custom_hint')).toBe(true)
+
+    expect(isSilentAuthError('login_required')).toBe(true)
+    expect(isSilentAuthError('consent_required')).toBe(true)
+    expect(isSilentAuthError('interaction_required')).toBe(true)
+    expect(isSilentAuthError('account_selection_required')).toBe(true)
+    expect(isSilentAuthError('access_denied')).toBe(false)
+    expect(isSilentAuthError(undefined)).toBe(false)
   })
 })

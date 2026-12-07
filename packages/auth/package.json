@@ -1,7 +1,7 @@
 {
   "name": "@yunlefun/auth",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "云乐坊（Yunle.fun）零 CloudBase 依赖的标准 OAuth 2.1 / OIDC 登录与验签 SDK",
   "license": "MIT",
   "repository": {
