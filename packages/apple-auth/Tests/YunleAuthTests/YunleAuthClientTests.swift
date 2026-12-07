@@ -510,4 +510,23 @@ final class YunleAuthClientTests: XCTestCase {
         XCTAssertEqual(snap.status, .guest)
         XCTAssertNil(try storage.readSession(namespace: "official"))
     }
+
+    func testPkceBase64URLAndSha256Helpers() throws {
+        // RFC 7636 Appendix B test vector
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        let expectedChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        XCTAssertEqual(try PkceUtils.computeCodeChallenge(verifier), expectedChallenge)
+        XCTAssertEqual(PkceUtils.sha256Base64URL(Data(verifier.utf8)), expectedChallenge)
+
+        let raw = Data([0x00, 0xFF, 0x3E, 0x7F, 0x42])
+        let encoded = PkceUtils.base64URL(raw)
+        XCTAssertFalse(encoded.contains("="))
+        XCTAssertEqual(PkceUtils.decodeBase64URL(encoded), raw)
+
+        XCTAssertNil(PkceUtils.decodeBase64URL(""))
+        XCTAssertNil(PkceUtils.decodeBase64URL("A"))
+        XCTAssertNil(PkceUtils.decodeBase64URL("YQ=="))
+        XCTAssertNil(PkceUtils.decodeBase64URL("YQ+a"))
+        XCTAssertNil(PkceUtils.decodeBase64URL("YQ/a"))
+    }
 }

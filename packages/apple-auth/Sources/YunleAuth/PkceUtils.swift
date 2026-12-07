@@ -44,8 +44,12 @@ public enum PkceUtils {
         guard isValidVerifier(verifier) else {
             throw YunleAuthError.invalidConfiguration("Invalid PKCE code_verifier: must be 43-128 unreserved characters")
         }
-        let digest = SHA256.hash(data: Data(verifier.utf8))
-        return base64URL(Data(digest))
+        return sha256Base64URL(Data(verifier.utf8))
+    }
+
+    /// Computes SHA-256 of arbitrary data encoded as unpadded base64url.
+    public static func sha256Base64URL(_ data: Data) -> String {
+        base64URL(Data(SHA256.hash(data: data)))
     }
 
     public static func base64URL(_ data: Data) -> String {
@@ -53,5 +57,26 @@ public enum PkceUtils {
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
+    }
+
+    /// Strictly decodes an unpadded RFC 4648 §5 base64url string.
+    public static func decodeBase64URL(_ value: String) -> Data? {
+        guard !value.isEmpty,
+              value.count % 4 != 1,
+              value.unicodeScalars.allSatisfy({
+                  ($0.value >= 0x30 && $0.value <= 0x39)
+                      || ($0.value >= 0x41 && $0.value <= 0x5A)
+                      || ($0.value >= 0x61 && $0.value <= 0x7A)
+                      || $0.value == 0x2D
+                      || $0.value == 0x5F
+              })
+        else {
+            return nil
+        }
+        let standard = value
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        let padded = standard + String(repeating: "=", count: (4 - standard.count % 4) % 4)
+        return Data(base64Encoded: padded)
     }
 }

@@ -1,6 +1,9 @@
 #if canImport(AuthenticationServices)
 import AuthenticationServices
 import Foundation
+#if os(iOS) && canImport(UIKit)
+import UIKit
+#endif
 import YunleAuth
 
 /// App-only browser session presenter wrapping `ASWebAuthenticationSession` for iOS & macOS.
@@ -17,19 +20,60 @@ public final class YunleWebAuthSession: NSObject, ASWebAuthenticationPresentatio
         super.init()
     }
 
+    #if os(iOS) && canImport(UIKit)
+    public static func defaultPresentationAnchor() -> UIWindow? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.first { $0.activationState == .foregroundActive && $0.keyWindow != nil }?.keyWindow
+            ?? scenes.first { $0.activationState == .foregroundInactive && $0.keyWindow != nil }?.keyWindow
+    }
+    #endif
+
     public func authenticate(
         request: PendingSignInRequest,
         anchor: ASPresentationAnchor,
         prefersEphemeralSession: Bool = false,
         timeoutSeconds: TimeInterval = 600
     ) async throws -> URL {
+        try await performAuthenticate(
+            url: request.authorizationURL,
+            redirect: request.redirect,
+            anchor: anchor,
+            prefersEphemeralSession: prefersEphemeralSession,
+            timeoutSeconds: timeoutSeconds,
+            attemptID: request.attemptID
+        )
+    }
+
+    public func authenticate(
+        url: URL,
+        redirect: AuthRedirect,
+        anchor: ASPresentationAnchor,
+        prefersEphemeralSession: Bool = false,
+        timeoutSeconds: TimeInterval = 600
+    ) async throws -> URL {
+        try await performAuthenticate(
+            url: url,
+            redirect: redirect,
+            anchor: anchor,
+            prefersEphemeralSession: prefersEphemeralSession,
+            timeoutSeconds: timeoutSeconds,
+            attemptID: UUID()
+        )
+    }
+
+    private func performAuthenticate(
+        url: URL,
+        redirect: AuthRedirect,
+        anchor: ASPresentationAnchor,
+        prefersEphemeralSession: Bool,
+        timeoutSeconds: TimeInterval,
+        attemptID: UUID
+    ) async throws -> URL {
         guard activeSession == nil, activeAttemptID == nil else {
             throw YunleAuthError.sessionSwitched
         }
 
-        let attemptID = request.attemptID
-
-        switch request.redirect {
+        switch redirect {
         case .customScheme(let scheme, _):
             return try await startSession(
                 attemptID: attemptID,
@@ -38,7 +82,7 @@ public final class YunleWebAuthSession: NSObject, ASWebAuthenticationPresentatio
                 timeoutSeconds: timeoutSeconds
             ) { handler in
                 ASWebAuthenticationSession(
-                    url: request.authorizationURL,
+                    url: url,
                     callbackURLScheme: scheme,
                     completionHandler: handler
                 )
@@ -57,7 +101,7 @@ public final class YunleWebAuthSession: NSObject, ASWebAuthenticationPresentatio
                     timeoutSeconds: timeoutSeconds
                 ) { handler in
                     ASWebAuthenticationSession(
-                        url: request.authorizationURL,
+                        url: url,
                         callback: .https(host: host, path: redirectURL.path),
                         completionHandler: handler
                     )

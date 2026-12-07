@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -326,5 +327,24 @@ class YunleAuthClientTest {
         storage.readError = null
         val reloaded = client.reloadFromStorage()
         assertEquals(AuthStatus.GUEST, reloaded.status)
+    }
+
+    @Test
+    fun `pkce base64url and sha256 helpers validate strictly and match RFC 7636`() {
+        val verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        val expectedChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        assertEquals(expectedChallenge, PkceUtils.computeCodeChallenge(verifier))
+        assertEquals(expectedChallenge, PkceUtils.sha256Base64Url(verifier.toByteArray(Charsets.UTF_8)))
+
+        val raw = byteArrayOf(0x00, 0xFF.toByte(), 0x3E, 0x7F, 0x42)
+        val encoded = PkceUtils.encodeBase64Url(raw)
+        assertFalse(encoded.contains("="))
+        assertTrue(raw.contentEquals(PkceUtils.decodeBase64Url(encoded)))
+
+        assertEquals(null, PkceUtils.decodeBase64Url(""))
+        assertEquals(null, PkceUtils.decodeBase64Url("A"))
+        assertEquals(null, PkceUtils.decodeBase64Url("YQ=="))
+        assertEquals(null, PkceUtils.decodeBase64Url("YQ+a"))
+        assertEquals(null, PkceUtils.decodeBase64Url("YQ/a"))
     }
 }

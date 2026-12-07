@@ -18,9 +18,11 @@ public enum SharedAuthHttpSession {
     public static let ephemeral: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
         config.urlCache = nil
         config.urlCredentialStorage = nil
         config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 30
         return URLSession(configuration: config, delegate: NoRedirectDelegate(), delegateQueue: nil)
     }()
 }

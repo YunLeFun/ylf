@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "fun.yunle"
-version = findProperty("VERSION_NAME")?.toString()?.takeIf { it.isNotBlank() } ?: "0.1.0"
+version = findProperty("VERSION_NAME")?.toString()?.takeIf { it.isNotBlank() } ?: "0.2.0"
 
 android {
     namespace = "fun.yunle.auth"
