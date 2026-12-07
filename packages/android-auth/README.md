@@ -11,17 +11,33 @@ YunLeFun 原生 Android 平台（`minSdk 26`，Java 17，AGP 9.5+ 内置 Kotlin�
 
 ## 本地联调与发布
 
-- **本地复合构建（推荐研发期）**：在宿主 `settings.gradle.kts` 中加入：
+- **远程静态 Maven 仓库（推荐宿主与独立 CI 使用）**：在宿主 `settings.gradle.kts` 中配置：
 
 ```kotlin
-includeBuild("../../ylf/packages/android-auth") {
-    dependencySubstitution {
-        substitute(module("fun.yunle:auth")).using(project(":auth"))
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://raw.githubusercontent.com/YunLeFun/ylf/maven") }
     }
 }
 ```
 
-- **独立发版 Tag**：Android 发行使用独立 tag 前缀 `android-auth-v*`（与 npm `@yunlefun/*` 及 SwiftPM `v*` 隔离）。
+并在模块 `build.gradle.kts` 中引入 `implementation("fun.yunle:auth:0.2.0")`。
+
+- **本地复合构建（可选，研发期通过 `-PuseLocalYlfAuth=true` 开启）**：在宿主 `settings.gradle.kts` 中按需加入：
+
+```kotlin
+if (providers.gradleProperty("useLocalYlfAuth").orNull == "true") {
+    includeBuild("../../ylf/packages/android-auth") {
+        dependencySubstitution {
+            substitute(module("fun.yunle:auth")).using(project(":auth"))
+        }
+    }
+}
+```
+
+- **独立发版 Tag 与 Maven 发布**：Android 发行使用独立 tag 前缀 `android-auth-v*`，并通过 `./gradlew :auth:publishReleasePublicationToLocalRepoRepository` 将 Maven 工件同步到 `maven` 分支。
 
 ## Activity 回调接线
 

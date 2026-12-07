@@ -61,5 +61,11 @@ afterEvaluate {
                 }
             }
         }
+        repositories {
+            maven {
+                name = "localRepo"
+                url = uri(layout.buildDirectory.dir("maven-repo"))
+            }
+        }
     }
 }
