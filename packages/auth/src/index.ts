@@ -8,6 +8,7 @@ export {
   fetchUserInfo,
   refreshAuthToken,
   startAuthLogin,
+  startAuthLogout,
   YLF_AUTH_TRANSACTION_STORAGE_KEY,
 } from './client'
 export type {
@@ -24,26 +25,34 @@ export type {
   RefreshAuthTokenOptions,
   StartAuthLoginOptions,
   StartAuthLoginResult,
+  StartAuthLogoutOptions,
   VerifiedUserInfo,
 } from './client'
 export {
   buildAuthorizationUrl,
+  buildLogoutUrl,
+  decodeJwtExpMs,
   derivePkceChallenge,
   encodeBase64Url,
   generateRandomBase64Url,
   isPkceVerifier,
+  isPlaceholderAuthEmail,
   isSecureAuthUrl,
   normalizeIssuerUrl,
   normalizePrompt,
   normalizeScope,
   parseAuthorizationCallback,
   resolveAuthEndpoints,
+  sanitizeReturnPath,
   YLF_AUTH_AUTHORIZE_ENDPOINT,
   YLF_AUTH_CALLBACK_QUERY_KEYS,
   YLF_AUTH_ISSUER,
   YLF_AUTH_JWKS_URI,
+  YLF_AUTH_LOGOUT_ENDPOINT,
+  YLF_AUTH_ORIGIN,
   YLF_AUTH_TOKEN_ENDPOINT,
   YLF_AUTH_USERINFO_ENDPOINT,
+  YLF_PLATFORM_API_RESOURCE,
 } from './protocol'
 export type {
   AuthEndpointOverrides,
@@ -51,6 +60,18 @@ export type {
   AuthorizationCallbackResult,
   AuthPrompt,
   AuthPromptToken,
+  AuthScreenHint,
   AuthUrlSecurityOptions,
   BuildAuthorizationUrlOptions,
+  BuildLogoutUrlOptions,
+  SanitizeReturnPathOptions,
 } from './protocol'
+export { createBrowserAuthClient } from './session'
+export type {
+  BrowserAuthClient,
+  BrowserAuthClientOptions,
+  BrowserLoginOptions,
+  BrowserLogoutOptions,
+  CompleteBrowserCallbackResult,
+  StoredAuthSession,
+} from './session'

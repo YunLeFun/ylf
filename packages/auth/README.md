@@ -1,45 +1,103 @@
 # @yunlefun/auth
 
-云乐坊（Yunle.fun）零 CloudBase 依赖的标准 OAuth 2.1 / OIDC 登录与验签 SDK，直接对接自建统一认证中心 `https://auth.yunle.fun/api/auth`。
+云乐坊（Yunle.fun）零 CloudBase 依赖的标准 OAuth 2.1 / OIDC 登录与验签 SDK，直接对接统一认证中心 `https://auth.yunle.fun/api/auth`。
 
-## 为什么是 `@yunlefun/auth`
+## 按需子路径导出（Tree-shakeable）
 
-- **零 `@cloudbase/*` 依赖**：仅依赖 `jose`，无 CloudBase SDK、无 `sso-ticket`、无 `ylf-identity+jwt` 桥接。
-- **原生跨站 SSO**：多个子站共用 `https://auth.yunle.fun/api/auth` 中心会话 Cookie。A 站登录后，B 站跳转授权端点即可无感签发授权码回跳。
-- **全运行时通用**：浏览器端纯 Web 标准（Web Crypto PKCE、RFC 9207 `iss` 校验、RFC 8707 `resource` 绑定）；服务端支持 Node.js、Bun 与 Cloudflare Workers（无 `node:*` 导入）。
+| 子路径                    | 适用场景                                                                                                           | 依赖 `jose` |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ | ----------- |
+| `@yunlefun/auth/protocol` | 纯 URL 构造（授权 / 登出）、PKCE S256、安全回跳 `sanitizeReturnPath`、JWT `exp` 解码、占位邮箱判断                 | 否          |
+| `@yunlefun/auth/client`   | 浏览器单次 PKCE 登录 `startAuthLogin`、回调消费/换 token、刷新、登出与 `fetchUserInfo`                             | 否          |
+| `@yunlefun/auth/session`  | 框架无关浏览器会话管理器 `createBrowserAuthClient`（自动提前续期、并发折叠、`401` 清态、支持纯 SPA 与 Cookie BFF） | 否          |
+| `@yunlefun/auth/server`   | Edge / Node 服务端 EdDSA (`at+jwt`) JWKS 验签与 `fetchUserInfo`                                                    | 是          |
 
-## 浏览器端接入（PKCE + OIDC）
+## 1. 纯 SPA 接入（`@yunlefun/auth/session`）
 
 ```ts
-import { completeAuthCallback, fetchUserInfo, refreshAuthToken, startAuthLogin } from '@yunlefun/auth'
+import { createBrowserAuthClient } from '@yunlefun/auth/session'
 
-// 1. 发起登录（自动生成 PKCE S256 与 state 并存入 sessionStorage）
+export const auth = createBrowserAuthClient({
+  clientId: 'ai-sfc-web',
+  storage: localStorage, // 不传则仅保留在内存
+  onChange(session) {
+    // 同步响应式状态
+  },
+})
+
+// 1. 发起登录（默认记录当前站内路径并拦截开放重定向 / 回调循环）
+await auth.login({ screenHint: 'login' })
+
+// 2. 在 /auth/callback 页面完成换取令牌并跳回原页面
+const result = await auth.completeCallback()
+if (result?.ok) {
+  const user = await auth.fetchUserInfo()
+  window.location.replace(result.returnTo)
+}
+
+// 3. 请求业务 API 时自动在临近过期前刷新并折叠并发请求
+const token = await auth.getAccessToken()
+
+// 4. 清理本地会话并跳转中心退出登录
+auth.logout()
+```
+
+## 2. Cookie BFF 模式接入（内存令牌 + httpOnly Cookie 续期）
+
+```ts
+import { createBrowserAuthClient } from '@yunlefun/auth/session'
+
+export const auth = createBrowserAuthClient({
+  clientId: 'www-web',
+  // 不传 storage，accessToken 仅留在内存
+  async onRefresh() {
+    const res = await fetch('/api/session/bootstrap', { method: 'POST' })
+    if (!res.ok)
+      return null
+    const data = await res.json() as { accessToken?: string, expiresAt?: number }
+    return data.accessToken
+      ? { accessToken: data.accessToken, refreshToken: '', expiresAt: data.expiresAt ?? Date.now() + 3600_000 }
+      : null
+  },
+})
+
+// 页面首次恢复登录态时强制从服务端 Cookie 恢复一次
+const token = await auth.getAccessToken({ forceRefresh: true })
+```
+
+## 3. 轻量底层调用（`@yunlefun/auth/client` & `@yunlefun/auth/protocol`）
+
+```ts
+import { completeAuthCallback, fetchUserInfo, refreshAuthToken, startAuthLogin, startAuthLogout } from '@yunlefun/auth/client'
+
 await startAuthLogin({
   clientId: 'your-client-id',
   redirectUri: `${window.location.origin}/auth/callback`,
   resource: 'https://api.yunle.fun',
-  scope: 'openid profile email',
+  scope: 'openid profile email offline_access',
+  returnTo: '/settings',
+  screenHint: 'signup',
 })
 
-// 2. 回调页完成验参与换取 token（校验 state、TTL、RFC 9207 iss，自动清理地址栏参数）
 const result = await completeAuthCallback()
 if (result?.ok) {
-  const { accessToken, refreshToken } = result.tokens
-  const userInfo = await fetchUserInfo(accessToken)
-  // userInfo.name / userInfo.picture / userInfo.preferredUsername
+  const userInfo = await fetchUserInfo(result.tokens.accessToken, { stripPlaceholderEmail: true })
 }
 
-// 3. 刷新 token
 const refreshed = await refreshAuthToken({
   refreshToken: '...',
   clientId: 'your-client-id',
   resource: 'https://api.yunle.fun',
 })
+
+startAuthLogout({
+  clientId: 'your-client-id',
+  postLogoutRedirectUri: `${window.location.origin}/`,
+})
 ```
 
 如只需拿回授权码给 BFF 后端代换 token，可只调用 `consumeAuthCallback()`。
 
-## 服务端 / Edge 验签（`@yunlefun/auth/server`）
+## 4. 服务端 / Edge 验签（`@yunlefun/auth/server`）
 
 ```ts
 import { fetchUserInfo, verifyAccessToken } from '@yunlefun/auth/server'
@@ -58,4 +116,4 @@ const user = await fetchUserInfo(request.headers.get('authorization'))
 ## 与 `@yunlefun/sso` 的关系
 
 - 新项目与新迁移服务一律使用 `@yunlefun/auth`。
-- `@yunlefun/sso`（0.x）仅保留给仍在迁移中的 CloudBase 历史应用。
+- `@yunlefun/sso`（0.x）已废弃，对应中心端旧 `/v1/auth/sso/tickets` 已永久下线。

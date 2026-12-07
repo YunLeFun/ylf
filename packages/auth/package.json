@@ -34,6 +34,11 @@
       "import": "./dist/client.mjs",
       "require": "./dist/client.cjs"
     },
+    "./session": {
+      "types": "./dist/session.d.ts",
+      "import": "./dist/session.mjs",
+      "require": "./dist/session.cjs"
+    },
     "./server": {
       "types": "./dist/server.d.ts",
       "import": "./dist/server.mjs",

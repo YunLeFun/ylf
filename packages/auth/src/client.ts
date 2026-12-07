@@ -1,6 +1,7 @@
-import type { AuthPrompt } from './protocol'
+import type { AuthPrompt, AuthScreenHint, BuildLogoutUrlOptions } from './protocol'
 import {
   buildAuthorizationUrl,
+  buildLogoutUrl,
   derivePkceChallenge,
   generateRandomBase64Url,
   isPkceVerifier,
@@ -9,6 +10,7 @@ import {
   normalizeScope,
   parseAuthorizationCallback,
   resolveAuthEndpoints,
+  sanitizeReturnPath,
   YLF_AUTH_CALLBACK_QUERY_KEYS,
 } from './protocol'
 
@@ -41,6 +43,9 @@ export interface StartAuthLoginOptions {
   resource: string
   scope?: string | readonly string[]
   prompt?: AuthPrompt
+  screenHint?: AuthScreenHint
+  returnTo?: string
+  blockedReturnPaths?: readonly string[]
   nonce?: string | boolean
   issuer?: string
   authorizationEndpoint?: string
@@ -79,6 +84,7 @@ export type ConsumedAuthCallback
     codeVerifier: string
     scope: string
     nonce?: string
+    returnTo?: string
   }
   | {
     ok: false
@@ -114,6 +120,10 @@ export interface RefreshAuthTokenOptions {
   timeoutMs?: number
 }
 
+export interface StartAuthLogoutOptions extends BuildLogoutUrlOptions {
+  navigate?: (url: string) => void
+}
+
 export type CompleteAuthCallbackOptions = ConsumeAuthCallbackOptions & ExchangeAuthCodeOptions
 
 export type CompleteAuthCallbackResult
@@ -138,6 +148,7 @@ interface StoredAuthTransaction {
   state: string
   codeVerifier: string
   nonce?: string
+  returnTo?: string
   createdAt: number
   expiresAt: number
 }
@@ -194,10 +205,14 @@ function parseStoredTransaction(raw: string | null): StoredAuthTransaction | nul
       || typeof parsed.createdAt !== 'number'
       || typeof parsed.expiresAt !== 'number'
       || !Number.isFinite(parsed.expiresAt)
+      || (parsed.returnTo !== undefined && typeof parsed.returnTo !== 'string')
     ) {
       return null
     }
-    return parsed as StoredAuthTransaction
+    return {
+      ...(parsed as StoredAuthTransaction),
+      ...(typeof parsed.returnTo === 'string' ? { returnTo: sanitizeReturnPath(parsed.returnTo) } : {}),
+    }
   }
   catch {
     return null
@@ -313,6 +328,7 @@ export async function startAuthLogin(options: StartAuthLoginOptions): Promise<St
     codeChallenge,
     nonce,
     prompt: options.prompt,
+    screenHint: options.screenHint,
     issuer: endpoints.issuer,
     authorizationEndpoint: endpoints.authorizationEndpoint,
     allowLocalhostHttp: options.allowLocalhostHttp,
@@ -327,6 +343,13 @@ export async function startAuthLogin(options: StartAuthLoginOptions): Promise<St
   if (!Number.isFinite(ttlMs) || ttlMs <= 0)
     throw new Error('ttlMs must be a positive number')
 
+  const returnTo = options.returnTo !== undefined
+    ? sanitizeReturnPath(options.returnTo, {
+        fallback: '/',
+        blockedPaths: options.blockedReturnPaths,
+      })
+    : undefined
+
   const transaction: StoredAuthTransaction = {
     v: 1,
     issuer: endpoints.issuer,
@@ -337,6 +360,7 @@ export async function startAuthLogin(options: StartAuthLoginOptions): Promise<St
     state,
     codeVerifier,
     ...(nonce ? { nonce } : {}),
+    ...(returnTo !== undefined ? { returnTo } : {}),
     createdAt: now,
     expiresAt: now + ttlMs,
   }
@@ -469,7 +493,23 @@ export function consumeAuthCallback(options: ConsumeAuthCallbackOptions = {}): C
     codeVerifier: transaction.codeVerifier,
     scope: transaction.scope,
     ...(transaction.nonce ? { nonce: transaction.nonce } : {}),
+    ...(transaction.returnTo ? { returnTo: transaction.returnTo } : {}),
   }
+}
+
+/**
+ * Initiates RP-initiated logout via `auth.yunle.fun/logout`.
+ */
+export function startAuthLogout(options: StartAuthLogoutOptions): string {
+  const url = buildLogoutUrl(options)
+  const navigate = options.navigate ?? ((targetUrl: string) => {
+    const win = globalThis.window
+    if (!win?.location?.assign)
+      throw new Error('window.location.assign is unavailable in this environment')
+    win.location.assign(targetUrl)
+  })
+  navigate(url)
+  return url
 }
 
 /**

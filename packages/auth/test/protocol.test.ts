@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildAuthorizationUrl,
+  buildLogoutUrl,
+  decodeJwtExpMs,
   derivePkceChallenge,
   generateRandomBase64Url,
   isPkceVerifier,
+  isPlaceholderAuthEmail,
   isSecureAuthUrl,
   normalizeIssuerUrl,
   parseAuthorizationCallback,
   resolveAuthEndpoints,
+  sanitizeReturnPath,
   YLF_AUTH_AUTHORIZE_ENDPOINT,
   YLF_AUTH_ISSUER,
   YLF_AUTH_JWKS_URI,
+  YLF_AUTH_LOGOUT_ENDPOINT,
   YLF_AUTH_TOKEN_ENDPOINT,
   YLF_AUTH_USERINFO_ENDPOINT,
 } from '../src/protocol'
@@ -95,11 +100,13 @@ describe('auth protocol', () => {
       state: 'state_1234567890abcdef',
       codeChallenge: challenge,
       prompt: ['login', 'consent', 'select_account', 'login'],
+      screenHint: 'signup',
     }))
     expect(arrayPromptUrl.searchParams.get('prompt')).toBe('login consent select_account')
+    expect(arrayPromptUrl.searchParams.get('screen_hint')).toBe('signup')
   })
 
-  it('rejects invalid resource or prompt in buildAuthorizationUrl', async () => {
+  it('rejects invalid resource, prompt, or screenHint in buildAuthorizationUrl', async () => {
     const challenge = await derivePkceChallenge(generateRandomBase64Url(48))
     expect(() => buildAuthorizationUrl({
       clientId: 'client-web',
@@ -126,6 +133,56 @@ describe('auth protocol', () => {
       codeChallenge: challenge,
       prompt: 'login none' as never,
     })).toThrow('prompt')
+
+    expect(() => buildAuthorizationUrl({
+      clientId: 'client-web',
+      redirectUri: 'https://todo.yunle.fun/auth/callback',
+      resource: 'https://todo-api.yunle.fun',
+      state: 'state_1234567890abcdef',
+      codeChallenge: challenge,
+      screenHint: 'other' as never,
+    })).toThrow('screenHint')
+  })
+
+  it('builds logout URLs and validates postLogoutRedirectUri', () => {
+    const defaultLogout = new URL(buildLogoutUrl({
+      clientId: 'ai-sfc-web',
+      postLogoutRedirectUri: 'https://ai-sfc.yunle.fun/',
+    }))
+    expect(`${defaultLogout.origin}${defaultLogout.pathname}`).toBe(YLF_AUTH_LOGOUT_ENDPOINT)
+    expect(defaultLogout.searchParams.get('client_id')).toBe('ai-sfc-web')
+    expect(defaultLogout.searchParams.get('post_logout_redirect_uri')).toBe('https://ai-sfc.yunle.fun/')
+
+    const customLogout = new URL(buildLogoutUrl({
+      clientId: 'ai-sfc-web',
+      logoutEndpoint: 'http://localhost:3000/logout',
+      allowLocalhostHttp: true,
+    }))
+    expect(customLogout.href).toBe('http://localhost:3000/logout?client_id=ai-sfc-web')
+
+    expect(() => buildLogoutUrl({
+      clientId: 'ai-sfc-web',
+      postLogoutRedirectUri: 'http://ai-sfc.yunle.fun/',
+    })).toThrow('postLogoutRedirectUri')
+  })
+
+  it('sanitizes return paths, decodes JWT exp, and detects placeholder emails', () => {
+    expect(sanitizeReturnPath('/history?tab=fav#top', { blockedPaths: ['/auth/callback'] })).toBe('/history?tab=fav#top')
+    expect(sanitizeReturnPath('/auth/callback/?code=1', { blockedPaths: ['/auth/callback'] })).toBe('/')
+    expect(sanitizeReturnPath('//evil.example/a')).toBe('/')
+    expect(sanitizeReturnPath('https://evil.example/a')).toBe('/')
+    expect(sanitizeReturnPath(undefined, { fallback: '/home' })).toBe('/home')
+
+    const payload = btoa(JSON.stringify({ exp: 1_800_000_000 }))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '')
+    expect(decodeJwtExpMs(`header.${payload}.sig`)).toBe(1_800_000_000_000)
+    expect(decodeJwtExpMs('invalid')).toBeNull()
+
+    expect(isPlaceholderAuthEmail('138@phone.auth.invalid')).toBe(true)
+    expect(isPlaceholderAuthEmail('u1@auth.invalid')).toBe(true)
+    expect(isPlaceholderAuthEmail('hi@yunle.fun')).toBe(false)
   })
 
   it('parses callback success, errors, duplicates, missing state, and non-callback URLs', () => {

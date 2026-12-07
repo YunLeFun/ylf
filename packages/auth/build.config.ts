@@ -5,6 +5,7 @@ export default defineBuildConfig({
     './src/index',
     './src/protocol',
     './src/client',
+    './src/session',
     './src/server',
   ],
   declaration: true,

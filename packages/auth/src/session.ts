@@ -1,0 +1,458 @@
+import type {
+  AuthFetch,
+  AuthStorage,
+  AuthTokenResponse,
+  CompleteAuthCallbackOptions,
+  ConsumedAuthCallback,
+  StartAuthLoginResult,
+} from './client'
+import type { AuthPrompt, AuthScreenHint } from './protocol'
+import type { FetchUserInfoOptions, VerifiedUserInfo } from './userinfo'
+import {
+  AuthTokenError,
+  completeAuthCallback,
+  refreshAuthToken,
+  startAuthLogin,
+  startAuthLogout,
+} from './client'
+import {
+  decodeJwtExpMs,
+  sanitizeReturnPath,
+  YLF_AUTH_ISSUER,
+  YLF_PLATFORM_API_RESOURCE,
+} from './protocol'
+import { AuthVerificationError, fetchUserInfo } from './userinfo'
+
+const DEFAULT_SCOPE = 'openid profile email offline_access'
+const DEFAULT_REFRESH_LEEWAY_MS = 60_000
+const DEFAULT_EXPIRES_IN_SECONDS = 3_600
+
+export interface StoredAuthSession {
+  accessToken: string
+  refreshToken: string
+  expiresAt: number
+}
+
+export interface BrowserAuthClientOptions {
+  clientId: string
+  resource?: string
+  issuer?: string
+  authorizationEndpoint?: string
+  tokenEndpoint?: string
+  userinfoEndpoint?: string
+  logoutEndpoint?: string
+  redirectUri?: string | (() => string)
+  postLogoutRedirectUri?: string | (() => string)
+  scope?: string | readonly string[]
+  storage?: AuthStorage | null
+  storageKey?: string
+  transactionStorage?: AuthStorage
+  transactionStorageKey?: string
+  refreshLeewayMs?: number
+  defaultExpiresInSeconds?: number
+  blockedReturnPaths?: readonly string[]
+  stripPlaceholderEmail?: boolean
+  allowLocalhostHttp?: boolean
+  fetch?: AuthFetch
+  navigate?: (url: string) => void
+  now?: () => number
+  onRefresh?: (current: StoredAuthSession | null) => Promise<StoredAuthSession | null>
+  onChange?: (session: StoredAuthSession | null) => void
+}
+
+export interface BrowserLoginOptions {
+  returnTo?: string
+  prompt?: AuthPrompt
+  screenHint?: AuthScreenHint
+  scope?: string | readonly string[]
+  nonce?: string | boolean
+}
+
+export interface BrowserLogoutOptions {
+  postLogoutRedirectUri?: string
+  localOnly?: boolean
+}
+
+export type CompleteBrowserCallbackResult
+  = | {
+    ok: true
+    session: StoredAuthSession
+    tokens: AuthTokenResponse
+    returnTo: string
+    callback: Extract<ConsumedAuthCallback, { ok: true }>
+  }
+  | {
+    ok: false
+    error: string
+    errorDescription?: string
+  }
+
+export interface BrowserAuthClient {
+  getSession: () => StoredAuthSession | null
+  setSession: (next: StoredAuthSession | null) => void
+  clearSession: () => void
+  getAccessToken: (options?: { forceRefresh?: boolean }) => Promise<string | null>
+  login: (options?: BrowserLoginOptions) => Promise<StartAuthLoginResult>
+  completeCallback: (options?: CompleteAuthCallbackOptions) => Promise<CompleteBrowserCallbackResult | null>
+  fetchUserInfo: (options?: FetchUserInfoOptions) => Promise<VerifiedUserInfo | null>
+  logout: (options?: BrowserLogoutOptions) => string | null
+}
+
+function normalizeSession(value: unknown): StoredAuthSession | null {
+  if (!value || typeof value !== 'object')
+    return null
+  const record = value as Partial<StoredAuthSession>
+  const accessToken = typeof record.accessToken === 'string' ? record.accessToken.trim() : ''
+  const refreshToken = typeof record.refreshToken === 'string' ? record.refreshToken : ''
+  const expiresAt = record.expiresAt
+  if (!accessToken || typeof expiresAt !== 'number' || !Number.isFinite(expiresAt))
+    return null
+  return {
+    accessToken,
+    refreshToken,
+    expiresAt,
+  }
+}
+
+function readStoredSession(storage: AuthStorage | null | undefined, storageKey: string): StoredAuthSession | null {
+  if (!storage)
+    return null
+  try {
+    const raw = storage.getItem(storageKey)
+    if (!raw)
+      return null
+    return normalizeSession(JSON.parse(raw) as unknown)
+  }
+  catch {
+    return null
+  }
+}
+
+function writeStoredSession(
+  storage: AuthStorage | null | undefined,
+  storageKey: string,
+  session: StoredAuthSession | null,
+): void {
+  if (!storage)
+    return
+  try {
+    if (session)
+      storage.setItem(storageKey, JSON.stringify(session))
+    else
+      storage.removeItem(storageKey)
+  }
+  catch {
+    // Ignore storage write restrictions; memory session remains authoritative for the tab.
+  }
+}
+
+function currentBrowserReturnPath(): string {
+  const loc = globalThis.window?.location
+  if (!loc || typeof loc.pathname !== 'string')
+    return '/'
+  return `${loc.pathname}${loc.search ?? ''}${loc.hash ?? ''}`
+}
+
+function resolveDefaultOriginUrl(path: string): string {
+  const origin = globalThis.window?.location?.origin
+  if (!origin)
+    throw new Error(`Unable to resolve ${path} without window.location.origin; provide an explicit URI`)
+  return new URL(path, origin).toString()
+}
+
+function resolveStringOrFactory(
+  value: string | (() => string) | undefined,
+  fallbackPath: string,
+): string {
+  if (typeof value === 'function')
+    return value()
+  if (typeof value === 'string' && value.trim())
+    return value.trim()
+  return resolveDefaultOriginUrl(fallbackPath)
+}
+
+function extractCallbackPathname(redirectUri: string): string | null {
+  try {
+    return new URL(redirectUri).pathname
+  }
+  catch {
+    return null
+  }
+}
+
+function computeExpiresAt(
+  tokens: Pick<AuthTokenResponse, 'accessToken' | 'expiresIn'>,
+  nowMs: number,
+  defaultExpiresInSeconds: number,
+): number {
+  if (typeof tokens.expiresIn === 'number' && Number.isFinite(tokens.expiresIn) && tokens.expiresIn > 0)
+    return nowMs + tokens.expiresIn * 1000
+  return decodeJwtExpMs(tokens.accessToken) ?? (nowMs + defaultExpiresInSeconds * 1000)
+}
+
+/**
+ * Creates a framework-agnostic browser OIDC session client managing tokens,
+ * pre-expiry refresh deduplication, returnTo sanitization, userinfo, and logout.
+ */
+export function createBrowserAuthClient(options: BrowserAuthClientOptions): BrowserAuthClient {
+  const clientId = typeof options.clientId === 'string' ? options.clientId.trim() : ''
+  if (!clientId)
+    throw new Error('clientId is required')
+
+  const resource = options.resource?.trim() || YLF_PLATFORM_API_RESOURCE
+  const issuer = options.issuer ?? YLF_AUTH_ISSUER
+  const defaultScope = options.scope ?? DEFAULT_SCOPE
+  const storage = options.storage ?? null
+  const storageKey = options.storageKey?.trim() || `ylf:auth:v1:session:${clientId}`
+  const refreshLeewayMs = options.refreshLeewayMs ?? DEFAULT_REFRESH_LEEWAY_MS
+  const defaultExpiresInSeconds = options.defaultExpiresInSeconds ?? DEFAULT_EXPIRES_IN_SECONDS
+  const now = options.now ?? Date.now
+
+  let hydrated = false
+  let memorySession: StoredAuthSession | null = null
+  let sessionEpoch = 0
+  let inflightRefresh: Promise<string | null> | null = null
+
+  function ensureHydrated(): StoredAuthSession | null {
+    if (!hydrated) {
+      hydrated = true
+      memorySession = readStoredSession(storage, storageKey)
+    }
+    return memorySession ? { ...memorySession } : null
+  }
+
+  function getSession(): StoredAuthSession | null {
+    return ensureHydrated()
+  }
+
+  function setSession(next: StoredAuthSession | null): void {
+    hydrated = true
+    sessionEpoch += 1
+    memorySession = normalizeSession(next)
+    writeStoredSession(storage, storageKey, memorySession)
+    options.onChange?.(memorySession ? { ...memorySession } : null)
+  }
+
+  function clearSession(): void {
+    inflightRefresh = null
+    setSession(null)
+  }
+
+  function resolveBlockedPaths(redirectUri?: string): string[] {
+    const blocked = [...(options.blockedReturnPaths ?? [])]
+    if (redirectUri) {
+      const callbackPath = extractCallbackPathname(redirectUri)
+      if (callbackPath)
+        blocked.push(callbackPath)
+    }
+    return blocked
+  }
+
+  async function runRefresh(current: StoredAuthSession | null, forceRefresh: boolean): Promise<string | null> {
+    if (inflightRefresh)
+      return inflightRefresh
+
+    const startEpoch = sessionEpoch
+    let currentTask: Promise<string | null> | null = null
+    const task = (async () => {
+      try {
+        let next: StoredAuthSession | null = null
+        if (options.onRefresh) {
+          next = normalizeSession(await options.onRefresh(current ? { ...current } : null))
+        }
+        else {
+          if (!current?.refreshToken) {
+            if (current && now() < current.expiresAt && !forceRefresh)
+              return current.accessToken
+            if (sessionEpoch === startEpoch)
+              clearSession()
+            return null
+          }
+          const refreshed = await refreshAuthToken({
+            refreshToken: current.refreshToken,
+            clientId,
+            resource,
+            issuer,
+            tokenEndpoint: options.tokenEndpoint,
+            allowLocalhostHttp: options.allowLocalhostHttp,
+            fetch: options.fetch,
+          })
+          next = {
+            accessToken: refreshed.accessToken,
+            refreshToken: refreshed.refreshToken || current.refreshToken,
+            expiresAt: computeExpiresAt(refreshed, now(), defaultExpiresInSeconds),
+          }
+        }
+
+        if (sessionEpoch !== startEpoch)
+          return null
+        if (!next?.accessToken) {
+          clearSession()
+          return null
+        }
+
+        setSession(next)
+        return next.accessToken
+      }
+      catch (err) {
+        if (sessionEpoch !== startEpoch)
+          return null
+        if (err instanceof AuthTokenError && (err.statusCode === 400 || err.statusCode === 401)) {
+          clearSession()
+          return null
+        }
+        if (current && now() < current.expiresAt)
+          return current.accessToken
+        clearSession()
+        return null
+      }
+      finally {
+        if (inflightRefresh === currentTask)
+          inflightRefresh = null
+      }
+    })()
+
+    currentTask = task
+    inflightRefresh = task
+    return task
+  }
+
+  async function getAccessToken(tokenOptions: { forceRefresh?: boolean } = {}): Promise<string | null> {
+    const forceRefresh = tokenOptions.forceRefresh === true
+    const current = getSession()
+    if (!current?.accessToken) {
+      if (forceRefresh && options.onRefresh)
+        return runRefresh(null, true)
+      return null
+    }
+
+    if (!forceRefresh && now() < current.expiresAt - refreshLeewayMs)
+      return current.accessToken
+
+    return runRefresh(current, forceRefresh)
+  }
+
+  async function login(loginOptions: BrowserLoginOptions = {}): Promise<StartAuthLoginResult> {
+    const redirectUri = resolveStringOrFactory(options.redirectUri, '/auth/callback')
+    const blockedReturnPaths = resolveBlockedPaths(redirectUri)
+    const rawReturnTo = loginOptions.returnTo ?? currentBrowserReturnPath()
+    const returnTo = sanitizeReturnPath(rawReturnTo, {
+      fallback: '/',
+      blockedPaths: blockedReturnPaths,
+    })
+
+    return startAuthLogin({
+      clientId,
+      redirectUri,
+      resource,
+      scope: loginOptions.scope ?? defaultScope,
+      prompt: loginOptions.prompt,
+      screenHint: loginOptions.screenHint,
+      returnTo,
+      blockedReturnPaths,
+      nonce: loginOptions.nonce,
+      issuer,
+      authorizationEndpoint: options.authorizationEndpoint,
+      allowLocalhostHttp: options.allowLocalhostHttp,
+      storage: options.transactionStorage,
+      storageKey: options.transactionStorageKey,
+      navigate: options.navigate,
+      now: options.now,
+    })
+  }
+
+  async function completeCallback(
+    callbackOptions: CompleteAuthCallbackOptions = {},
+  ): Promise<CompleteBrowserCallbackResult | null> {
+    const result = await completeAuthCallback({
+      expectedIssuer: issuer,
+      tokenEndpoint: options.tokenEndpoint,
+      allowLocalhostHttp: options.allowLocalhostHttp,
+      storage: options.transactionStorage,
+      storageKey: options.transactionStorageKey,
+      fetch: options.fetch,
+      now: options.now,
+      ...callbackOptions,
+    })
+    if (!result)
+      return null
+    if (!result.ok)
+      return result
+
+    const session: StoredAuthSession = {
+      accessToken: result.tokens.accessToken,
+      refreshToken: result.tokens.refreshToken ?? '',
+      expiresAt: computeExpiresAt(result.tokens, now(), defaultExpiresInSeconds),
+    }
+    setSession(session)
+
+    const blockedReturnPaths = resolveBlockedPaths(result.callback.redirectUri)
+    const returnTo = sanitizeReturnPath(result.callback.returnTo, {
+      fallback: '/',
+      blockedPaths: blockedReturnPaths,
+    })
+
+    return {
+      ok: true,
+      session,
+      tokens: result.tokens,
+      returnTo,
+      callback: result.callback,
+    }
+  }
+
+  async function fetchCurrentUserInfo(
+    userInfoOptions: FetchUserInfoOptions = {},
+  ): Promise<VerifiedUserInfo | null> {
+    const token = await getAccessToken()
+    if (!token)
+      return null
+
+    try {
+      return await fetchUserInfo(token, {
+        issuer,
+        userinfoEndpoint: options.userinfoEndpoint,
+        allowLocalhostHttp: options.allowLocalhostHttp,
+        fetch: options.fetch,
+        stripPlaceholderEmail: options.stripPlaceholderEmail ?? true,
+        ...userInfoOptions,
+      })
+    }
+    catch (err) {
+      if (err instanceof AuthVerificationError && err.statusCode === 401) {
+        clearSession()
+        return null
+      }
+      throw err
+    }
+  }
+
+  function logout(logoutOptions: BrowserLogoutOptions = {}): string | null {
+    clearSession()
+    if (logoutOptions.localOnly === true)
+      return null
+
+    const postLogoutRedirectUri = logoutOptions.postLogoutRedirectUri
+      ?? resolveStringOrFactory(options.postLogoutRedirectUri, '/')
+
+    return startAuthLogout({
+      clientId,
+      postLogoutRedirectUri,
+      issuer,
+      logoutEndpoint: options.logoutEndpoint,
+      allowLocalhostHttp: options.allowLocalhostHttp,
+      navigate: options.navigate,
+    })
+  }
+
+  return {
+    getSession,
+    setSession,
+    clearSession,
+    getAccessToken,
+    login,
+    completeCallback,
+    fetchUserInfo: fetchCurrentUserInfo,
+    logout,
+  }
+}

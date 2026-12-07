@@ -1,8 +1,11 @@
+export const YLF_AUTH_ORIGIN = 'https://auth.yunle.fun'
 export const YLF_AUTH_ISSUER = 'https://auth.yunle.fun/api/auth'
 export const YLF_AUTH_AUTHORIZE_ENDPOINT = 'https://auth.yunle.fun/api/auth/oauth2/authorize'
 export const YLF_AUTH_TOKEN_ENDPOINT = 'https://auth.yunle.fun/api/auth/oauth2/token'
 export const YLF_AUTH_JWKS_URI = 'https://auth.yunle.fun/api/auth/jwks'
 export const YLF_AUTH_USERINFO_ENDPOINT = 'https://auth.yunle.fun/api/auth/oauth2/userinfo'
+export const YLF_AUTH_LOGOUT_ENDPOINT = 'https://auth.yunle.fun/logout'
+export const YLF_PLATFORM_API_RESOURCE = 'https://api.yunle.fun'
 
 export const YLF_AUTH_CALLBACK_QUERY_KEYS = [
   'code',
@@ -13,6 +16,7 @@ export const YLF_AUTH_CALLBACK_QUERY_KEYS = [
   'session_state',
 ] as const
 
+export type AuthScreenHint = 'login' | 'signup'
 export type AuthPromptToken = 'login' | 'consent' | 'select_account'
 export type AuthPrompt
   = | AuthPromptToken
@@ -45,9 +49,23 @@ export interface BuildAuthorizationUrlOptions {
   scope?: string | readonly string[]
   nonce?: string
   prompt?: AuthPrompt
+  screenHint?: AuthScreenHint
   issuer?: string
   authorizationEndpoint?: string
   allowLocalhostHttp?: boolean
+}
+
+export interface BuildLogoutUrlOptions {
+  clientId: string
+  postLogoutRedirectUri?: string
+  issuer?: string
+  logoutEndpoint?: string
+  allowLocalhostHttp?: boolean
+}
+
+export interface SanitizeReturnPathOptions {
+  fallback?: string
+  blockedPaths?: readonly string[]
 }
 
 export type AuthorizationCallbackResult
@@ -70,7 +88,9 @@ const PKCE_VERIFIER_RE = /^[\w.~-]{43,128}$/
 const PKCE_CHALLENGE_RE = /^[\w-]{43,128}$/
 const STATE_RE = /^[\w.~-]{16,256}$/
 const VALID_PROMPTS = new Set<AuthPromptToken>(['login', 'consent', 'select_account'])
+const VALID_SCREEN_HINTS = new Set<AuthScreenHint>(['login', 'signup'])
 const RESERVED_CALLBACK_KEYS = ['code', 'state', 'iss', 'error', 'error_description'] as const
+const PLACEHOLDER_EMAIL_DOMAINS = ['@auth.invalid', '@phone.auth.invalid'] as const
 
 /**
  * Checks whether a URL is acceptable for OAuth 2.1 / OIDC protocol transport.
@@ -298,7 +318,116 @@ export function buildAuthorizationUrl(options: BuildAuthorizationUrlOptions): st
   if (options.prompt !== undefined)
     url.searchParams.set('prompt', normalizePrompt(options.prompt))
 
+  if (options.screenHint !== undefined) {
+    if (!VALID_SCREEN_HINTS.has(options.screenHint))
+      throw new Error(`Unsupported OIDC screenHint: ${String(options.screenHint)}`)
+    url.searchParams.set('screen_hint', options.screenHint)
+  }
+
   return url.toString()
+}
+
+/**
+ * Builds an OIDC RP-initiated logout URL for auth.yunle.fun.
+ */
+export function buildLogoutUrl(options: BuildLogoutUrlOptions): string {
+  const security: AuthUrlSecurityOptions = { allowLocalhostHttp: options.allowLocalhostHttp }
+  const clientId = typeof options.clientId === 'string' ? options.clientId.trim() : ''
+  if (!clientId)
+    throw new Error('clientId is required')
+
+  let logoutEndpoint: string
+  if (options.logoutEndpoint !== undefined) {
+    const candidate = options.logoutEndpoint.trim()
+    if (!isSecureAuthUrl(candidate, security))
+      throw new Error(`Invalid logoutEndpoint URL: ${options.logoutEndpoint}`)
+    logoutEndpoint = candidate
+  }
+  else {
+    const normalizedIssuer = normalizeIssuerUrl(options.issuer ?? YLF_AUTH_ISSUER, security)
+    logoutEndpoint = new URL('/logout', normalizedIssuer).toString()
+  }
+
+  const url = new URL(logoutEndpoint)
+  url.searchParams.set('client_id', clientId)
+
+  if (options.postLogoutRedirectUri !== undefined) {
+    const postLogoutRedirectUri = typeof options.postLogoutRedirectUri === 'string'
+      ? options.postLogoutRedirectUri.trim()
+      : ''
+    if (!isSecureAuthUrl(postLogoutRedirectUri, security))
+      throw new Error(`Invalid postLogoutRedirectUri: ${options.postLogoutRedirectUri}`)
+    url.searchParams.set('post_logout_redirect_uri', postLogoutRedirectUri)
+  }
+
+  return url.toString()
+}
+
+function normalizePathOnly(pathname: string): string {
+  if (pathname === '/')
+    return '/'
+  return pathname.replace(/\/+$/, '') || '/'
+}
+
+/**
+ * Validates that a post-login return path stays on the same origin and avoids callback redirect loops.
+ */
+export function sanitizeReturnPath(
+  raw: unknown,
+  options: SanitizeReturnPathOptions = {},
+): string {
+  const fallback = options.fallback ?? '/'
+  if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//'))
+    return fallback
+
+  try {
+    const base = new URL('https://yunle.invalid')
+    const parsed = new URL(raw, base)
+    if (parsed.origin !== base.origin)
+      return fallback
+
+    const normalizedPath = normalizePathOnly(parsed.pathname)
+    if (options.blockedPaths?.some(blocked => normalizePathOnly(blocked) === normalizedPath))
+      return fallback
+
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`
+  }
+  catch {
+    return fallback
+  }
+}
+
+/**
+ * Decodes the `exp` claim (in milliseconds since epoch) from a compact JWT without verifying its signature.
+ */
+export function decodeJwtExpMs(token: string | null | undefined): number | null {
+  if (typeof token !== 'string' || !token)
+    return null
+  const parts = token.split('.')
+  if (parts.length !== 3 || !parts[1])
+    return null
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+    const json = atob(padded)
+    const parsed = JSON.parse(json) as { exp?: unknown }
+    return typeof parsed.exp === 'number' && Number.isFinite(parsed.exp)
+      ? parsed.exp * 1000
+      : null
+  }
+  catch {
+    return null
+  }
+}
+
+/**
+ * Detects synthetic placeholder email addresses generated for phone-only accounts.
+ */
+export function isPlaceholderAuthEmail(email: string | null | undefined): boolean {
+  if (typeof email !== 'string' || !email)
+    return false
+  const lower = email.trim().toLowerCase()
+  return PLACEHOLDER_EMAIL_DOMAINS.some(suffix => lower.endsWith(suffix))
 }
 
 /**

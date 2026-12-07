@@ -1,5 +1,6 @@
 import type { AuthFetch } from './client'
 import {
+  isPlaceholderAuthEmail,
   isSecureAuthUrl,
   resolveAuthEndpoints,
   YLF_AUTH_ISSUER,
@@ -35,6 +36,7 @@ export interface FetchUserInfoOptions {
   fetch?: AuthFetch
   timeoutMs?: number
   allowAnonymous?: boolean
+  stripPlaceholderEmail?: boolean
 }
 
 export interface VerifiedUserInfo {
@@ -191,12 +193,17 @@ export async function fetchUserInfo(
     ? rawPicture
     : undefined
 
+  const rawEmail = typeof raw.email === 'string' && raw.email ? raw.email : undefined
+  const email = rawEmail && !(options.stripPlaceholderEmail === true && isPlaceholderAuthEmail(rawEmail))
+    ? rawEmail
+    : undefined
+
   return {
     userId,
     ...(name ? { name } : {}),
     ...(nickname ? { nickname } : {}),
     ...(preferredUsername ? { preferredUsername } : {}),
-    ...(typeof raw.email === 'string' && raw.email ? { email: raw.email } : {}),
+    ...(email ? { email } : {}),
     ...(emailVerified !== undefined ? { emailVerified } : {}),
     ...(phoneNumber ? { phoneNumber } : {}),
     ...(phoneNumberVerified !== undefined ? { phoneNumberVerified } : {}),

@@ -7,9 +7,10 @@ import {
   fetchUserInfo,
   refreshAuthToken,
   startAuthLogin,
+  startAuthLogout,
   YLF_AUTH_TRANSACTION_STORAGE_KEY,
 } from '../src/client'
-import { derivePkceChallenge, YLF_AUTH_ISSUER, YLF_AUTH_TOKEN_ENDPOINT, YLF_AUTH_USERINFO_ENDPOINT } from '../src/protocol'
+import { derivePkceChallenge, YLF_AUTH_ISSUER, YLF_AUTH_LOGOUT_ENDPOINT, YLF_AUTH_TOKEN_ENDPOINT, YLF_AUTH_USERINFO_ENDPOINT } from '../src/protocol'
 
 function createMemoryStorage(): AuthStorage & { dump: () => Record<string, string> } {
   const map = new Map<string, string>()
@@ -134,6 +135,58 @@ describe('auth client PKCE flow', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(refreshParams.get('refresh_token')).toBe('rt-123')
     expect(refreshParams.get('resource')).toBe('https://todo-api.yunle.fun')
+  })
+
+  it('preserves screenHint, sanitized returnTo round-trip, logout navigation, and strips placeholder emails', async () => {
+    const storage = createMemoryStorage()
+    let navigatedUrl = ''
+
+    const { state } = await startAuthLogin({
+      clientId: 'ai-sfc-web',
+      redirectUri: 'https://ai-sfc.yunle.fun/auth/callback',
+      resource: 'https://api.yunle.fun',
+      screenHint: 'signup',
+      returnTo: '/history?tab=1',
+      blockedReturnPaths: ['/auth/callback'],
+      storage,
+      navigate: (url) => {
+        navigatedUrl = url
+      },
+    })
+
+    const authUrl = new URL(navigatedUrl)
+    expect(authUrl.searchParams.get('screen_hint')).toBe('signup')
+
+    const consumed = consumeAuthCallback({
+      search: `?code=code-1&state=${encodeURIComponent(state)}&iss=${encodeURIComponent(YLF_AUTH_ISSUER)}`,
+      storage,
+    })
+    expect(consumed).toMatchObject({
+      ok: true,
+      returnTo: '/history?tab=1',
+    })
+
+    let logoutUrl = ''
+    const builtLogout = startAuthLogout({
+      clientId: 'ai-sfc-web',
+      postLogoutRedirectUri: 'https://ai-sfc.yunle.fun/',
+      navigate: (url) => {
+        logoutUrl = url
+      },
+    })
+    expect(logoutUrl).toBe(builtLogout)
+    expect(new URL(builtLogout).origin + new URL(builtLogout).pathname).toBe(YLF_AUTH_LOGOUT_ENDPOINT)
+
+    const userInfo = await fetchUserInfo('at-valid-token-123456', {
+      stripPlaceholderEmail: true,
+      fetch: async () => new Response(JSON.stringify({
+        sub: 'user_123',
+        email: '13800000000@phone.auth.invalid',
+        phone_number: '13800000000',
+      }), { status: 200 }),
+    })
+    expect(userInfo.email).toBeUndefined()
+    expect(userInfo.phoneNumber).toBe('13800000000')
   })
 
   it('fetches sanitized OIDC userinfo from client entrypoint without jose', async () => {
