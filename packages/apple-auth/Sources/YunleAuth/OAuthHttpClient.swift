@@ -41,12 +41,14 @@ public final class OAuthHttpClient: Sendable {
     public func exchangeAuthorizationCode(
         code: String,
         redirectURI: String,
-        codeVerifier: String
+        codeVerifier: String,
+        resource: String? = nil
     ) async throws -> AuthTokenResponse {
-        try await postTokenForm([
+        let resolvedResource = (resource ?? config.resource).trimmingCharacters(in: .whitespacesAndNewlines)
+        return try await postTokenForm([
             ("grant_type", "authorization_code"),
             ("client_id", config.clientID.trimmingCharacters(in: .whitespacesAndNewlines)),
-            ("resource", config.resource.trimmingCharacters(in: .whitespacesAndNewlines)),
+            ("resource", resolvedResource),
             ("redirect_uri", redirectURI),
             ("code", code),
             ("code_verifier", codeVerifier),

@@ -47,6 +47,7 @@ public enum OAuthProtocol {
         "code_challenge_method",
         "code_challenge",
         "prompt",
+        "max_age",
     ]
     private static let inactiveAccountStatuses: Set<String> = [
         "banned",
@@ -160,7 +161,8 @@ public enum OAuthProtocol {
         state: String,
         nonce: String,
         codeChallenge: String,
-        prompt: [AuthPromptToken]
+        prompt: [AuthPromptToken],
+        maxAge: Int? = nil
     ) throws -> URL {
         let clientID = config.clientID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clientID.isEmpty else {
@@ -213,6 +215,12 @@ public enum OAuthProtocol {
         }
         if !uniquePrompts.isEmpty {
             params.append(("prompt", uniquePrompts.map(\.rawValue).joined(separator: " ")))
+        }
+        if let maxAge {
+            guard maxAge >= 0 else {
+                throw YunleAuthError.invalidConfiguration("maxAge must be non-negative")
+            }
+            params.append(("max_age", String(maxAge)))
         }
 
         components.percentEncodedQuery = encodeFormPairs(params)
@@ -444,6 +452,49 @@ public enum OAuthProtocol {
             email: (email?.isEmpty == false) ? email : nil,
             phoneNumber: (phone?.isEmpty == false) ? phone : nil
         )
+    }
+
+    /// Decodes an unverified JWT payload's `sub` claim locally for subject-consistency checks.
+    public static func decodeJWTSubject(_ token: String) -> String? {
+        let segments = token.split(separator: ".", omittingEmptySubsequences: false)
+        guard segments.count == 3,
+              let data = PkceUtils.decodeBase64URL(String(segments[1])),
+              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sub = (dict["sub"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !sub.isEmpty
+        else {
+            return nil
+        }
+        return sub
+    }
+
+    /// Parses RFC 9470 `WWW-Authenticate` Bearer challenge parameters for `insufficient_user_authentication`.
+    public static func parseWWWAuthenticateStepUp(_ header: String) -> (maxAge: Int, scope: String?)? {
+        let trimmed = header.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed.range(of: #"\berror\s*=\s*"?insufficient_user_authentication"?"#, options: .regularExpression) != nil
+        else {
+            return nil
+        }
+        var maxAge = 300
+        if let range = trimmed.range(of: #"\bmax_age\s*=\s*"?(\d+)"?"#, options: .regularExpression) {
+            let match = String(trimmed[range])
+            let digits = match.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()
+            if let parsed = Int(digits), parsed >= 0 {
+                maxAge = parsed
+            }
+        }
+        var scope: String?
+        if let range = trimmed.range(of: #"\bscope\s*=\s*"([^"]+)""#, options: .regularExpression) {
+            let match = String(trimmed[range])
+            if let firstQuote = match.firstIndex(of: "\""), let lastQuote = match.lastIndex(of: "\""), firstQuote < lastQuote {
+                let extracted = String(match[match.index(after: firstQuote)..<lastQuote]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !extracted.isEmpty {
+                    scope = extracted
+                }
+            }
+        }
+        return (maxAge: maxAge, scope: scope)
     }
 
     public static func encodeFormPairs(_ params: [(String, String)]) -> String {

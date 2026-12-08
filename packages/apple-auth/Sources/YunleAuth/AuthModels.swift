@@ -388,3 +388,120 @@ public enum YunleAuthError: Error, LocalizedError, Sendable, Equatable {
 /// Authoritative pre-commit identity & admission hook executed after code exchange
 /// and before persisting the session. Default implementation validates UserInfo.
 public typealias SubjectValidator = @Sendable (AuthTokenResponse) async throws -> String
+
+/// In-memory short-lived Step-Up token minted for a high-risk operation (such as account deletion).
+/// Never carries a refresh token and is never written to persistent storage.
+public struct YunleStepUpAccessToken: Sendable, Equatable {
+    public let accessToken: String
+    public let uid: String
+    public let expiresAtMs: Int64
+    public let scope: String?
+    public let idToken: String?
+
+    public init(
+        accessToken: String,
+        uid: String,
+        expiresAtMs: Int64,
+        scope: String? = nil,
+        idToken: String? = nil
+    ) {
+        self.accessToken = accessToken
+        self.uid = uid
+        self.expiresAtMs = expiresAtMs
+        self.scope = scope
+        self.idToken = idToken
+    }
+}
+
+public struct YunlePendingStepUpRequest: Sendable, Equatable {
+    public let attemptID: UUID
+    public let authorizationURL: URL
+    public let redirect: AuthRedirect
+    public let state: String
+    public let nonce: String
+    public let codeVerifier: String
+    public let redirectURI: String
+    public let resource: String
+    public let scopes: [String]
+    public let maxAge: Int
+
+    public init(
+        attemptID: UUID = UUID(),
+        authorizationURL: URL,
+        redirect: AuthRedirect,
+        state: String,
+        nonce: String,
+        codeVerifier: String,
+        redirectURI: String,
+        resource: String,
+        scopes: [String],
+        maxAge: Int
+    ) {
+        self.attemptID = attemptID
+        self.authorizationURL = authorizationURL
+        self.redirect = redirect
+        self.state = state
+        self.nonce = nonce
+        self.codeVerifier = codeVerifier
+        self.redirectURI = redirectURI
+        self.resource = resource
+        self.scopes = scopes
+        self.maxAge = maxAge
+    }
+}
+
+public struct YunleAccountDeletionStatus: Codable, Sendable, Equatable {
+    public enum Status: String, Codable, Sendable, Equatable {
+        case none
+        case pending
+        case finalizing
+        case completed
+        case attentionRequired = "attention_required"
+    }
+
+    public let status: Status
+    public let requestedAt: Int64?
+    public let scheduledAt: Int64?
+    public let remainingMs: Int64
+    public let canCancel: Bool
+
+    public init(
+        status: Status,
+        requestedAt: Int64? = nil,
+        scheduledAt: Int64? = nil,
+        remainingMs: Int64 = 0,
+        canCancel: Bool = false
+    ) {
+        self.status = status
+        self.requestedAt = requestedAt
+        self.scheduledAt = scheduledAt
+        self.remainingMs = remainingMs
+        self.canCancel = canCancel
+    }
+}
+
+public enum YunleAccountDeletionError: Error, LocalizedError, Sendable, Equatable {
+    case stepUpRequired(maxAge: Int, scope: String?)
+    case accountMismatch(expectedUID: String, actualUID: String)
+    case syntheticAccountForbidden(String)
+    case httpError(status: Int, code: String?, message: String)
+    case invalidResponse
+    case canceled
+
+    public var errorDescription: String? {
+        switch self {
+        case .stepUpRequired:
+            return "需要重新验证当前云乐坊账号身份后再继续操作"
+        case .accountMismatch:
+            return "重新验证的账号与当前登录账号不一致，请使用当前登录的云乐坊账号重试"
+        case .syntheticAccountForbidden(let message):
+            return message.isEmpty ? "测试账号暂不支持此功能" : message
+        case .httpError(_, _, let message):
+            return message.isEmpty ? "请求失败，请稍后重试" : message
+        case .invalidResponse:
+            return "服务返回了无效的响应格式"
+        case .canceled:
+            return "已取消身份验证"
+        }
+    }
+}

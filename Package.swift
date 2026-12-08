@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "YunleSupportUI", targets: ["YunleSupportUI"]),
         .library(name: "YunleAuth", targets: ["YunleAuth"]),
         .library(name: "YunleAuthBrowser", targets: ["YunleAuthBrowser"]),
+        .library(name: "YunleAccountUI", targets: ["YunleAccountUI"]),
     ],
     targets: [
         .target(
@@ -29,9 +30,14 @@ let package = Package(
             dependencies: ["YunleAuth"],
             path: "packages/apple-auth/Sources/YunleAuthBrowser"
         ),
+        .target(
+            name: "YunleAccountUI",
+            dependencies: ["YunleAuth", "YunleAuthBrowser"],
+            path: "packages/apple-auth/Sources/YunleAccountUI"
+        ),
         .testTarget(
             name: "YunleAuthTests",
-            dependencies: ["YunleAuth", "YunleAuthBrowser"],
+            dependencies: ["YunleAuth", "YunleAuthBrowser", "YunleAccountUI"],
             path: "packages/apple-auth/Tests/YunleAuthTests",
             resources: [.copy("Fixtures")]
         ),

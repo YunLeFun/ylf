@@ -103,9 +103,11 @@ describe('auth protocol', () => {
       codeChallenge: challenge,
       prompt: ['login', 'consent', 'select_account', 'login'],
       screenHint: 'signup',
+      maxAge: 300,
     }))
     expect(arrayPromptUrl.searchParams.get('prompt')).toBe('login consent select_account')
     expect(arrayPromptUrl.searchParams.get('screen_hint')).toBe('signup')
+    expect(arrayPromptUrl.searchParams.get('max_age')).toBe('300')
   })
 
   it('rejects invalid resource, prompt, or screenHint in buildAuthorizationUrl', async () => {

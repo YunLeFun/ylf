@@ -59,6 +59,7 @@ export interface BuildAuthorizationUrlOptions {
   nonce?: string
   prompt?: AuthPrompt
   screenHint?: AuthScreenHint
+  maxAge?: number
   issuer?: string
   authorizationEndpoint?: string
   allowLocalhostHttp?: boolean
@@ -338,6 +339,12 @@ export function buildAuthorizationUrl(options: BuildAuthorizationUrlOptions): st
     if (normalizedPrompt === 'none')
       throw new Error('OIDC prompt "none" cannot be combined with screenHint')
     url.searchParams.set('screen_hint', options.screenHint)
+  }
+
+  if (options.maxAge !== undefined) {
+    if (!Number.isInteger(options.maxAge) || options.maxAge < 0)
+      throw new Error('maxAge must be a non-negative integer')
+    url.searchParams.set('max_age', String(options.maxAge))
   }
 
   return url.toString()
