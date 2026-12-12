@@ -22,12 +22,19 @@ let config = YunleAuthConfig(
     redirect: .https(URL(string: "https://life.yunle.fun/auth/callback")!),
     resource: "https://api.yunle.fun",
     scopes: ["openid", "offline_access", "profile"],
-    storageNamespace: "official",
-    keychainAccessGroup: "group.fun.yunle.shared"
+    storageNamespace: "life.production.ios.platform",
+    useDataProtectionKeychain: true
 )
 
-let authClient = YunleAuthClient(config: config)
+let authClient = YunleAuthClient(config: config, loadOnInit: false)
 ```
+
+### 新客户端如何复用
+
+1. 在认证服务为每个平台登记公共客户端、唯一回调、目标资源与最小权限。配置示例用于新应用，已发布应用沿用原有的 `storageNamespace` 和钥匙串访问组，变更前先迁移存量会话。
+2. 每个应用只创建一个平台登录客户端供各窗口使用。启动时调用 `await authClient.initialize()`。用 `currentSnapshot()` 或 `snapshots()` 向界面同步状态。系统浏览器可复用云乐坊登录，应用之间各自保管刷新令牌。
+3. 登录时用 `beginSignIn(mode:)` 创建请求，将请求和发起窗口传给 `YunleWebAuthSession.authenticate(request:anchor:)`。回调交给 `completeCallback(url:attemptID:)`，取消时调用 `cancelSignIn(attemptID:)`。切号使用 `.switchAccount`，成功后才替换界面上的账号。
+4. 同一站点下的 Web、原生和文件授权各用独立回调路径。额外资源单独配置客户端和存储命名空间，通过 `subjectValidator` 核对与当前平台会话相同的账号后再保存。退出时逐个清理并检查 `signOut` 的返回值。
 
 ### HTTPS 回调与 Custom Scheme 选择
 

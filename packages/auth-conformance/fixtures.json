@@ -223,6 +223,36 @@
       }
     },
     {
+      "id": "native-https-reject-same-origin-web-callback",
+      "appliesTo": ["apple", "android"],
+      "redirect": {
+        "type": "https",
+        "url": "https://saier.yunle.fun/auth/macos/callback"
+      },
+      "expectedIssuer": "https://auth.yunle.fun/api/auth",
+      "requireIss": true,
+      "callbackUrl": "https://saier.yunle.fun/auth/callback?code=auth_code_2&state=state_abcdef1234567890&iss=https%3A%2F%2Fauth.yunle.fun%2Fapi%2Fauth",
+      "expected": {
+        "ok": false,
+        "reason": "invalid_callback"
+      }
+    },
+    {
+      "id": "native-https-reject-same-origin-storage-callback",
+      "appliesTo": ["apple", "android"],
+      "redirect": {
+        "type": "https",
+        "url": "https://saier.yunle.fun/auth/macos/callback"
+      },
+      "expectedIssuer": "https://auth.yunle.fun/api/auth",
+      "requireIss": true,
+      "callbackUrl": "https://saier.yunle.fun/auth/macos/storage/callback?error=access_denied&state=state_abcdef1234567890&iss=https%3A%2F%2Fauth.yunle.fun%2Fapi%2Fauth",
+      "expected": {
+        "ok": false,
+        "reason": "invalid_callback"
+      }
+    },
+    {
       "id": "native-custom-scheme-reject-authority",
       "appliesTo": ["apple", "android"],
       "redirect": {
