@@ -1,0 +1,354 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Yunle.Auth;
+
+public sealed record YunlePendingStepUpRequest(
+    Uri AuthorizationUri,
+    AuthRedirect Redirect,
+    string RedirectUri,
+    string State,
+    string Nonce,
+    string CodeVerifier,
+    string Resource,
+    IReadOnlyList<string> Scopes,
+    int MaxAge
+);
+
+public sealed record YunleStepUpAccessToken(
+    string AccessToken,
+    string Uid,
+    long ExpiresAtMs,
+    string? Scope = null,
+    string? IdToken = null
+);
+
+public sealed record YunleAccountDeletionStatus
+{
+    [JsonPropertyName("status")]
+    public string Status { get; init; } = "active";
+
+    [JsonPropertyName("requestedAt")]
+    public string? RequestedAt { get; init; }
+
+    [JsonPropertyName("scheduledFor")]
+    public string? ScheduledFor { get; init; }
+}
+
+public enum AccountDeletionErrorKind
+{
+    Canceled,
+    AccountMismatch,
+    StepUpRequired,
+    SyntheticAccountForbidden,
+    HttpError,
+    InvalidResponse,
+}
+
+public sealed class YunleAccountDeletionException : Exception
+{
+    public AccountDeletionErrorKind Kind { get; }
+    public int? HttpStatus { get; }
+    public string? ErrorCode { get; }
+    public int? RequiredMaxAge { get; }
+    public string? RequiredScope { get; }
+
+    public YunleAccountDeletionException(
+        AccountDeletionErrorKind kind,
+        string message,
+        int? httpStatus = null,
+        string? errorCode = null,
+        int? requiredMaxAge = null,
+        string? requiredScope = null,
+        Exception? innerException = null)
+        : base(message, innerException)
+    {
+        Kind = kind;
+        HttpStatus = httpStatus;
+        ErrorCode = errorCode;
+        RequiredMaxAge = requiredMaxAge;
+        RequiredScope = requiredScope;
+    }
+}
+
+/// <summary>
+/// Client for YunLeFun unified account lifecycle endpoints and RFC 9470 Step-Up authorization.
+/// Step-Up tokens remain strictly ephemeral in memory and never request offline_access.
+/// </summary>
+public sealed class YunleAccountClient
+{
+    public const string DefaultPlatformApiOrigin = "https://api.yunle.fun";
+    public const string DeletionReadScope = "account:deletion:read";
+    public const string DeletionWriteScope = "account:deletion:write";
+    public const int DefaultStepUpMaxAgeSeconds = 300;
+    public static readonly IReadOnlyList<string> DefaultStepUpScopes = ["openid", DeletionReadScope, DeletionWriteScope];
+
+    public YunleAuthConfig Config { get; }
+    public string PlatformApiOrigin { get; }
+
+    private readonly OAuthHttpClient _oauthHttpClient;
+    private readonly HttpClient _httpClient;
+    private readonly Func<long> _nowMs;
+
+    public YunleAccountClient(
+        YunleAuthConfig config,
+        string platformApiOrigin = DefaultPlatformApiOrigin,
+        HttpClient? httpClient = null,
+        Func<long>? nowMs = null)
+    {
+        Config = config;
+        PlatformApiOrigin = platformApiOrigin.Trim().TrimEnd('/');
+        _httpClient = httpClient ?? new HttpClient();
+        _oauthHttpClient = new OAuthHttpClient(config, _httpClient);
+        _nowMs = nowMs ?? (() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+
+    public YunlePendingStepUpRequest BeginStepUpAuthorization(
+        IEnumerable<string>? scopes = null,
+        bool? requiresConsent = null,
+        int maxAge = DefaultStepUpMaxAgeSeconds)
+    {
+        if (!OAuthProtocol.IsSecureAuthUrl(PlatformApiOrigin, Config.AllowLocalhostHttp)
+            || PlatformApiOrigin.Contains('?'))
+        {
+            throw new YunleAuthException(YunleAuthErrorCode.InvalidConfiguration, $"Invalid platformApiOrigin: {PlatformApiOrigin}");
+        }
+
+        var filteredScopes = SanitizeStepUpScopes(scopes);
+        var needsConsent = requiresConsent ?? Config.Redirect is AuthRedirect.CustomSchemeRedirect;
+        var prompt = needsConsent
+            ? new[] { AuthPromptToken.Login, AuthPromptToken.Consent }
+            : new[] { AuthPromptToken.Login };
+
+        var state = PkceUtils.GenerateRandomToken(24);
+        var nonce = PkceUtils.GenerateRandomToken(24);
+        var codeVerifier = PkceUtils.GenerateRandomToken(32);
+        var codeChallenge = PkceUtils.ComputeCodeChallenge(codeVerifier);
+
+        var stepUpConfig = Config with
+        {
+            Resource = PlatformApiOrigin,
+            Scopes = filteredScopes,
+        };
+
+        var authorizeUri = OAuthProtocol.BuildAuthorizeUri(
+            stepUpConfig,
+            state,
+            nonce,
+            codeChallenge,
+            prompt,
+            maxAge);
+
+        return new YunlePendingStepUpRequest(
+            AuthorizationUri: authorizeUri,
+            Redirect: Config.Redirect,
+            RedirectUri: Config.Redirect.UriString,
+            State: state,
+            Nonce: nonce,
+            CodeVerifier: codeVerifier,
+            Resource: PlatformApiOrigin,
+            Scopes: filteredScopes,
+            MaxAge: maxAge);
+    }
+
+    public async Task<YunleStepUpAccessToken> CompleteStepUpAuthorizationAsync(
+        Uri callbackUri,
+        YunlePendingStepUpRequest pending,
+        string expectedUid,
+        CancellationToken cancellationToken = default)
+    {
+        var trimmedExpected = expectedUid.Trim();
+        if (string.IsNullOrEmpty(trimmedExpected))
+            throw new YunleAuthException(YunleAuthErrorCode.InvalidConfiguration, "expectedUid is required for Step-Up verification");
+
+        var expectedIssuer = OAuthProtocol.NormalizeIssuerUrl(Config.IssuerUrl, Config.AllowLocalhostHttp);
+        var parsed = OAuthProtocol.ParseNativeCallbackUri(
+            callbackUri.OriginalString,
+            pending.Redirect,
+            expectedIssuer,
+            Config.RequireIss);
+
+        string code;
+        switch (parsed)
+        {
+            case CallbackParseResult.Failure failure:
+                if (failure.Code == YunleAuthErrorCode.ProviderError
+                    && string.Equals(failure.OAuthError, "access_denied", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new YunleAccountDeletionException(AccountDeletionErrorKind.Canceled, "用户已取消授权");
+                }
+                throw new YunleAuthException(failure.Code, failure.Message, oauthError: failure.OAuthError);
+            case CallbackParseResult.Success success:
+                if (!string.Equals(success.State, pending.State, StringComparison.Ordinal))
+                    throw new YunleAuthException(YunleAuthErrorCode.StateMismatch, "Step-Up 回调状态校验失败");
+                code = success.Code;
+                break;
+            default:
+                throw new YunleAuthException(YunleAuthErrorCode.InvalidCallback, "Step-Up 回调解析失败");
+        }
+
+        var tokens = await _oauthHttpClient.ExchangeAuthorizationCodeAsync(
+            code,
+            pending.RedirectUri,
+            pending.CodeVerifier,
+            pending.Resource,
+            cancellationToken).ConfigureAwait(false);
+
+        var resolvedUid = OAuthProtocol.DecodeJwtSubject(tokens.IdToken)
+            ?? OAuthProtocol.DecodeJwtSubject(tokens.AccessToken);
+        if (string.IsNullOrEmpty(resolvedUid))
+        {
+            var userInfo = await _oauthHttpClient.FetchUserInfoAsync(tokens.AccessToken, cancellationToken).ConfigureAwait(false);
+            resolvedUid = userInfo.Sub;
+        }
+
+        var actualUid = resolvedUid?.Trim();
+        if (string.IsNullOrEmpty(actualUid))
+            throw new YunleAccountDeletionException(AccountDeletionErrorKind.InvalidResponse, "无法验证 Step-Up 令牌所属账号");
+
+        if (!string.Equals(actualUid, trimmedExpected, StringComparison.Ordinal))
+        {
+            throw new YunleAccountDeletionException(
+                AccountDeletionErrorKind.AccountMismatch,
+                $"授权账号 ({actualUid}) 与当前登录账号 ({trimmedExpected}) 不一致");
+        }
+
+        var expiresAt = _nowMs() + Math.Max(tokens.ExpiresIn, 1) * 1000;
+        return new YunleStepUpAccessToken(tokens.AccessToken, actualUid, expiresAt, tokens.Scope, tokens.IdToken);
+    }
+
+    public Task<YunleAccountDeletionStatus> GetDeletionStatusAsync(string accessToken, CancellationToken cancellationToken = default) =>
+        SendDeletionRequestAsync(HttpMethod.Get, accessToken, null, cancellationToken);
+
+    public Task<YunleAccountDeletionStatus> RequestDeletionAsync(YunleStepUpAccessToken stepUpToken, CancellationToken cancellationToken = default) =>
+        SendDeletionRequestAsync(HttpMethod.Post, stepUpToken.AccessToken, "{}", cancellationToken);
+
+    public Task<YunleAccountDeletionStatus> CancelDeletionAsync(string accessToken, CancellationToken cancellationToken = default) =>
+        SendDeletionRequestAsync(HttpMethod.Delete, accessToken, null, cancellationToken);
+
+    private async Task<YunleAccountDeletionStatus> SendDeletionRequestAsync(
+        HttpMethod method,
+        string accessToken,
+        string? jsonBody,
+        CancellationToken cancellationToken)
+    {
+        if (!OAuthProtocol.IsSecureAuthUrl(PlatformApiOrigin, Config.AllowLocalhostHttp)
+            || !Uri.TryCreate($"{PlatformApiOrigin}/v1/account/deletion", UriKind.Absolute, out var uri))
+        {
+            throw new YunleAuthException(YunleAuthErrorCode.InvalidConfiguration, $"Invalid platformApiOrigin: {PlatformApiOrigin}");
+        }
+
+        using var request = new HttpRequestMessage(method, uri);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken.Trim());
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (jsonBody is not null)
+            request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+
+        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+
+        if (response.IsSuccessStatusCode)
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<YunleAccountDeletionStatus>(body)
+                    ?? throw new YunleAccountDeletionException(AccountDeletionErrorKind.InvalidResponse, "账号注销状态响应为空");
+            }
+            catch (JsonException ex)
+            {
+                throw new YunleAccountDeletionException(AccountDeletionErrorKind.InvalidResponse, "账号注销状态 JSON 无效", innerException: ex);
+            }
+        }
+
+        string? code = null;
+        string? message = null;
+        int? maxAgeFromBody = null;
+        string? scopeFromBody = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                if (doc.RootElement.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String)
+                    code = c.GetString()?.Trim();
+                if (doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String)
+                    message = e.GetString()?.Trim();
+                if (doc.RootElement.TryGetProperty("maxAge", out var m) && m.TryGetInt32(out var ma))
+                    maxAgeFromBody = ma;
+                if (doc.RootElement.TryGetProperty("scope", out var s) && s.ValueKind == JsonValueKind.String)
+                    scopeFromBody = s.GetString()?.Trim();
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        message ??= $"HTTP {(int)response.StatusCode}";
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            var wwwAuth = response.Headers.WwwAuthenticate.ToString();
+            var challenge = OAuthProtocol.ParseWwwAuthenticateStepUp(wwwAuth);
+            if (challenge.HasValue)
+            {
+                throw new YunleAccountDeletionException(
+                    AccountDeletionErrorKind.StepUpRequired,
+                    message,
+                    (int)response.StatusCode,
+                    code,
+                    challenge.Value.MaxAge,
+                    challenge.Value.Scope);
+            }
+
+            if (string.Equals(code, "step_up_required", StringComparison.Ordinal))
+            {
+                throw new YunleAccountDeletionException(
+                    AccountDeletionErrorKind.StepUpRequired,
+                    message,
+                    (int)response.StatusCode,
+                    code,
+                    maxAgeFromBody ?? DefaultStepUpMaxAgeSeconds,
+                    scopeFromBody);
+            }
+        }
+
+        if (response.StatusCode == HttpStatusCode.Forbidden && string.Equals(code, "synthetic_action_forbidden", StringComparison.Ordinal))
+        {
+            throw new YunleAccountDeletionException(
+                AccountDeletionErrorKind.SyntheticAccountForbidden,
+                message,
+                (int)response.StatusCode,
+                code);
+        }
+
+        throw new YunleAccountDeletionException(
+            AccountDeletionErrorKind.HttpError,
+            message,
+            (int)response.StatusCode,
+            code);
+    }
+
+    private static IReadOnlyList<string> SanitizeStepUpScopes(IEnumerable<string>? scopes)
+    {
+        if (scopes is null)
+            return DefaultStepUpScopes;
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<string>();
+        foreach (var raw in scopes)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                continue;
+            foreach (var token in raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (token != "offline_access" && seen.Add(token))
+                    result.Add(token);
+            }
+        }
+
+        return result.Count == 0 ? DefaultStepUpScopes : result;
+    }
+}

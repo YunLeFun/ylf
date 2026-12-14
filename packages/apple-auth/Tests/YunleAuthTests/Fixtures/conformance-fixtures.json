@@ -3,45 +3,80 @@
   "pkce": [
     {
       "id": "rfc7636-appendix-b",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
       "expectedValid": true,
       "expectedChallenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     },
     {
       "id": "verifier-min-length-43",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "expectedValid": true,
       "expectedChallenge": "ZtNPunH49FD35FWYhT5Tv8I7vRKQJ8uxMaL0_9eHjNA"
     },
     {
       "id": "verifier-max-length-128",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "verifier": "aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ0123456789._~-aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ0123456789",
       "expectedValid": true
     },
     {
       "id": "verifier-too-short-42",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "expectedValid": false
     },
     {
       "id": "verifier-too-long-129",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "verifier": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "expectedValid": false
     },
     {
       "id": "verifier-illegal-character-space",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjX ",
       "expectedValid": false
     },
     {
       "id": "verifier-illegal-character-slash",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjX/",
       "expectedValid": false
     }
@@ -49,7 +84,12 @@
   "urlSecurity": [
     {
       "id": "https-valid",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "https://auth.yunle.fun/api/auth",
       "allowLocalhostHttp": false,
       "expectedSecure": true,
@@ -57,7 +97,12 @@
     },
     {
       "id": "https-trailing-slash-normalized",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "https://auth.yunle.fun/api/auth/",
       "allowLocalhostHttp": false,
       "expectedSecure": true,
@@ -65,7 +110,12 @@
     },
     {
       "id": "remote-http-rejected-even-with-opt-in",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "http://auth.yunle.fun/api/auth",
       "allowLocalhostHttp": true,
       "expectedSecure": false,
@@ -73,7 +123,12 @@
     },
     {
       "id": "loopback-localhost-rejected-by-default",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "http://localhost:3000/api/auth",
       "allowLocalhostHttp": false,
       "expectedSecure": false,
@@ -81,7 +136,12 @@
     },
     {
       "id": "loopback-localhost-allowed-with-opt-in",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "http://localhost:3000/api/auth",
       "allowLocalhostHttp": true,
       "expectedSecure": true,
@@ -89,7 +149,12 @@
     },
     {
       "id": "loopback-ipv4-allowed-with-opt-in",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "http://127.0.0.1:8787/api/auth",
       "allowLocalhostHttp": true,
       "expectedSecure": true,
@@ -97,7 +162,12 @@
     },
     {
       "id": "loopback-ipv6-allowed-with-opt-in",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "http://[::1]:8787/api/auth",
       "allowLocalhostHttp": true,
       "expectedSecure": true,
@@ -105,7 +175,12 @@
     },
     {
       "id": "embedded-credentials-rejected",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "https://user:pass@auth.yunle.fun/api/auth",
       "allowLocalhostHttp": true,
       "expectedSecure": false,
@@ -113,7 +188,12 @@
     },
     {
       "id": "fragment-rejected",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "https://auth.yunle.fun/api/auth#frag",
       "allowLocalhostHttp": true,
       "expectedSecure": false,
@@ -121,7 +201,12 @@
     },
     {
       "id": "issuer-with-query-rejected",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "url": "https://auth.yunle.fun/api/auth?foo=bar",
       "allowLocalhostHttp": false,
       "expectedSecure": true,
@@ -131,7 +216,9 @@
   "webCallbacks": [
     {
       "id": "web-valid-success-query",
-      "appliesTo": ["web"],
+      "appliesTo": [
+        "web"
+      ],
       "search": "?code=abc123&state=state_1234567890abcdef&iss=https%3A%2F%2Fauth.yunle.fun%2Fapi%2Fauth",
       "expected": {
         "ok": true,
@@ -142,7 +229,9 @@
     },
     {
       "id": "web-provider-error-query",
-      "appliesTo": ["web"],
+      "appliesTo": [
+        "web"
+      ],
       "search": "?error=access_denied&error_description=User%20denied&state=state_1234567890abcdef&iss=https%3A%2F%2Fauth.yunle.fun%2Fapi%2Fauth",
       "expected": {
         "ok": false,
@@ -154,7 +243,9 @@
     },
     {
       "id": "web-duplicate-state-rejected",
-      "appliesTo": ["web"],
+      "appliesTo": [
+        "web"
+      ],
       "search": "?code=abc123&state=s1&state=s2",
       "expected": {
         "ok": false,
@@ -163,7 +254,9 @@
     },
     {
       "id": "web-encoded-duplicate-state-rejected",
-      "appliesTo": ["web"],
+      "appliesTo": [
+        "web"
+      ],
       "search": "?code=abc123&state=s1&%73tate=s2",
       "expected": {
         "ok": false,
@@ -172,7 +265,9 @@
     },
     {
       "id": "web-missing-state-rejected",
-      "appliesTo": ["web"],
+      "appliesTo": [
+        "web"
+      ],
       "search": "?code=abc123",
       "expected": {
         "ok": false,
@@ -181,7 +276,9 @@
     },
     {
       "id": "web-non-callback-query-returns-null",
-      "appliesTo": ["web"],
+      "appliesTo": [
+        "web"
+      ],
       "search": "?foo=bar",
       "expected": null
     }
@@ -189,7 +286,11 @@
   "nativeCallbacks": [
     {
       "id": "native-custom-scheme-success",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -207,7 +308,11 @@
     },
     {
       "id": "native-https-success",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "https",
         "url": "https://life.yunle.fun/auth/callback"
@@ -224,7 +329,11 @@
     },
     {
       "id": "native-https-reject-same-origin-web-callback",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "https",
         "url": "https://saier.yunle.fun/auth/macos/callback"
@@ -239,7 +348,11 @@
     },
     {
       "id": "native-https-reject-same-origin-storage-callback",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "https",
         "url": "https://saier.yunle.fun/auth/macos/callback"
@@ -254,7 +367,11 @@
     },
     {
       "id": "native-custom-scheme-reject-authority",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -270,7 +387,11 @@
     },
     {
       "id": "native-https-reject-wrong-port",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "https",
         "url": "https://life.yunle.fun/auth/callback"
@@ -285,7 +406,11 @@
     },
     {
       "id": "native-https-fixed-query-success",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "https",
         "url": "https://cook.yunyoujun.cn/auth/callback?platform=native"
@@ -302,7 +427,11 @@
     },
     {
       "id": "native-https-fixed-query-missing-rejected",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "https",
         "url": "https://cook.yunyoujun.cn/auth/callback?platform=native"
@@ -317,7 +446,11 @@
     },
     {
       "id": "native-https-fixed-query-mismatch-rejected",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "https",
         "url": "https://cook.yunyoujun.cn/auth/callback?platform=native"
@@ -332,7 +465,11 @@
     },
     {
       "id": "native-invalid-utf8-rejected",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -348,7 +485,11 @@
     },
     {
       "id": "native-reject-fragment",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "https",
         "url": "https://life.yunle.fun/auth/callback"
@@ -363,7 +504,11 @@
     },
     {
       "id": "native-reject-encoded-duplicate-state",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -379,7 +524,11 @@
     },
     {
       "id": "native-reject-mixed-code-and-error",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -395,7 +544,11 @@
     },
     {
       "id": "native-exact-iss-rejects-trailing-slash",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -412,7 +565,11 @@
     },
     {
       "id": "native-error-response-also-enforces-iss-mismatch",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -429,7 +586,11 @@
     },
     {
       "id": "native-missing-iss-rejected-when-required",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -446,7 +607,11 @@
     },
     {
       "id": "native-missing-iss-allowed-when-optional",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -463,7 +628,11 @@
     },
     {
       "id": "native-provider-error-with-matching-iss",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "redirect": {
         "type": "customScheme",
         "scheme": "fun.yunle.todo",
@@ -484,7 +653,12 @@
   "userinfo": [
     {
       "id": "userinfo-valid-profile",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "allowLocalhostHttp": false,
       "payload": {
         "sub": "0195b6a0-0000-7000-8000-000000000001",
@@ -503,7 +677,12 @@
     },
     {
       "id": "userinfo-display-name-fallback-priority",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "allowLocalhostHttp": false,
       "payload": {
         "sub": "u-2",
@@ -522,7 +701,12 @@
     },
     {
       "id": "userinfo-missing-sub-rejected",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "allowLocalhostHttp": false,
       "payload": {
         "name": "No Sub"
@@ -534,7 +718,12 @@
     },
     {
       "id": "userinfo-anonymous-rejected",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "allowLocalhostHttp": false,
       "payload": {
         "sub": "u-anon",
@@ -547,7 +736,12 @@
     },
     {
       "id": "userinfo-banned-rejected",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "allowLocalhostHttp": false,
       "payload": {
         "sub": "u-ban",
@@ -560,7 +754,12 @@
     },
     {
       "id": "userinfo-status-deleted-rejected",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "allowLocalhostHttp": false,
       "payload": {
         "sub": "u-del",
@@ -573,7 +772,12 @@
     },
     {
       "id": "userinfo-insecure-http-picture-stripped",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "allowLocalhostHttp": true,
       "payload": {
         "sub": "u-pic",
@@ -590,7 +794,12 @@
     },
     {
       "id": "userinfo-loopback-picture-allowed-when-opted-in",
-      "appliesTo": ["web", "apple", "android"],
+      "appliesTo": [
+        "web",
+        "apple",
+        "android",
+        "windows"
+      ],
       "allowLocalhostHttp": true,
       "payload": {
         "sub": "u-local-pic",
@@ -607,7 +816,11 @@
     },
     {
       "id": "userinfo-overlong-picture-stripped-native",
-      "appliesTo": ["apple", "android"],
+      "appliesTo": [
+        "apple",
+        "android",
+        "windows"
+      ],
       "allowLocalhostHttp": false,
       "payload": {
         "sub": "u-long-pic",

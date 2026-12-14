@@ -8,6 +8,11 @@ packages/android-auth/.gradle/
 packages/android-auth/**/build/
 packages/android-auth/local.properties
 
+# Windows / .NET
+packages/windows-auth/**/bin/
+packages/windows-auth/**/obj/
+packages/windows-auth/.vs/
+
 # node
 node_modules
 dist

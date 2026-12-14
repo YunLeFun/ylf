@@ -5,6 +5,7 @@ Shared OAuth 2.0 Authorization Code + PKCE + RFC 8707 / RFC 9207 / UserInfo conf
 - Web / Server (`@yunlefun/auth` in `packages/auth`)
 - Apple (`YunleAuth` in `packages/apple-auth`)
 - Android (`fun.yunle:auth` in `packages/android-auth`)
+- Windows (`Yunle.Auth` in `packages/windows-auth`)
 
 ## Schema
 
@@ -16,7 +17,7 @@ Shared OAuth 2.0 Authorization Code + PKCE + RFC 8707 / RFC 9207 / UserInfo conf
 - `nativeCallbacks`: Full-URI callback validation (`https` and `customScheme`), authority/port/path/fragment checks, mixed `code`+`error` rejection, duplicate reserved keys, and exact decoded `iss` verification on both success and error responses.
 - `userinfo`: Subject validation, inactive/anonymous account rejection (`is_anonymous`, `banned`, `disabled`, `suspended`, `deleted`, inactive `status`), display name precedence, and avatar URL sanitization.
 
-Every fixture specifies `appliesTo` (`"web"`, `"apple"`, `"android"`) so platform-specific differences (such as web query-string parsing vs native full-URI parsing, or native's 512-char avatar cap) are explicit.
+Every fixture specifies `appliesTo` (`"web"`, `"apple"`, `"android"`, `"windows"`) so platform-specific differences (such as web query-string parsing vs native full-URI parsing, or native's 512-char avatar cap) are explicit.
 
 ## Synced Fixture Copy for SwiftPM
 

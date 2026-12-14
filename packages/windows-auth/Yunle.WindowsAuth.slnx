@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Yunle.Auth/Yunle.Auth.csproj" />
+    <Project Path="src/Yunle.Auth.WinUI/Yunle.Auth.WinUI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Yunle.Auth.Tests/Yunle.Auth.Tests.csproj" />
+  </Folder>
+</Solution>

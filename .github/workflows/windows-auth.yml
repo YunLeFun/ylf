@@ -1,0 +1,49 @@
+name: Windows Auth
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/windows-auth/**
+      - packages/auth-conformance/**
+      - .github/workflows/windows-auth.yml
+  pull_request:
+    paths:
+      - packages/windows-auth/**
+      - packages/auth-conformance/**
+      - .github/workflows/windows-auth.yml
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    name: Core & Conformance Tests (.NET 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Run Yunle.Auth unit & conformance tests
+        run: dotnet test packages/windows-auth/tests/Yunle.Auth.Tests/Yunle.Auth.Tests.csproj --configuration Release
+
+  windows-build:
+    name: Full Solution Build (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build Yunle.WindowsAuth solution
+        run: dotnet build packages/windows-auth/Yunle.WindowsAuth.slnx --configuration Release
+
+      - name: Run Yunle.Auth tests on Windows
+        run: dotnet test packages/windows-auth/tests/Yunle.Auth.Tests/Yunle.Auth.Tests.csproj --configuration Release --no-build
