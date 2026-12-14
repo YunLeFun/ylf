@@ -157,6 +157,17 @@ data class PersistedAuthSession(
     val profileUpdatedAtMs: Long? = null,
 )
 
+data class YunleAccountMembership(
+    val isActive: Boolean,
+    val level: String? = null,
+    val expireAt: Long? = null,
+)
+
+data class YunleAccountSnapshot(
+    val coin: Int,
+    val membership: YunleAccountMembership,
+)
+
 data class PendingAuthFlow(
     val version: Int = 1,
     val attemptId: String,

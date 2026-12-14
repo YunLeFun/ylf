@@ -218,4 +218,59 @@ final class YunleAccountClientTests: XCTestCase {
         XCTAssertEqual(challenge?.scope, "account:deletion:write")
         XCTAssertNil(OAuthProtocol.parseWWWAuthenticateStepUp("Bearer error=\"invalid_token\""))
     }
+
+    func testFetchAccountSnapshotParsesMemberFreeAndHttpErrors() async throws {
+        let initialData = try JSONSerialization.data(withJSONObject: [
+            "coin": 120,
+            "membership": [
+                "isActive": true,
+                "level": "pro",
+                "expireAt": 1_800_000_000_000,
+            ],
+        ])
+        let transport = StepUpMockTransport { request in
+            XCTAssertEqual(request.url?.path, "/v1/account/me")
+            XCTAssertEqual(request.httpMethod, "GET")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer token-123")
+            return (200, ["Content-Type": "application/json"], initialData)
+        }
+        let client = YunleAccountClient(config: makeCustomSchemeConfig(), transport: transport.transport())
+
+        let member = try await client.fetchAccountSnapshot(accessToken: "token-123")
+        XCTAssertEqual(member.coin, 120)
+        XCTAssertTrue(member.membership.isActive)
+        XCTAssertEqual(member.membership.level, "pro")
+        XCTAssertEqual(member.membership.expireAt, 1_800_000_000_000)
+
+        let freeData = try JSONSerialization.data(withJSONObject: [
+            "coin": 0,
+            "membership": [
+                "isActive": false,
+                "level": NSNull(),
+                "expireAt": NSNull(),
+            ],
+        ])
+        transport.setHandler { _ in (200, ["Content-Type": "application/json"], freeData) }
+        let free = try await client.fetchAccountSnapshot(accessToken: "token-123")
+        XCTAssertFalse(free.membership.isActive)
+        XCTAssertNil(free.membership.level)
+        XCTAssertNil(free.membership.expireAt)
+
+        let errData = try JSONSerialization.data(withJSONObject: [
+            "error": "unauthorized",
+            "code": "invalid_token",
+        ])
+        transport.setHandler { _ in (401, ["Content-Type": "application/json"], errData) }
+        do {
+            _ = try await client.fetchAccountSnapshot(accessToken: "token-123")
+            XCTFail("Expected httpError")
+        } catch let error as YunleAccountDeletionError {
+            XCTAssertEqual(error, .httpError(status: 401, code: "invalid_token", message: "unauthorized"))
+        }
+
+        XCTAssertEqual(YunleMembershipTierDisplay.member.label, "云乐坊会员")
+        XCTAssertEqual(YunleMembershipTierDisplay.free.label, "免费基础版")
+        XCTAssertEqual(YunleMembershipTierDisplay.selfHosted.label, "自建模式")
+        XCTAssertEqual(YunleMembershipTierDisplay.unavailable.label, "会员状态待确认")
+    }
 }

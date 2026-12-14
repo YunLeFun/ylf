@@ -301,3 +301,105 @@ public struct YunleAccountHeaderView<Accessory: View>: View {
         .accessibilityValue(isBusy ? "正在更新账号" : "")
     }
 }
+
+/// Canonical display tiers for YunLeFun account entitlements across Apple apps.
+public enum YunleMembershipTierDisplay: Equatable, Sendable {
+    case member
+    case free
+    case selfHosted
+    case unavailable
+
+    public var label: String {
+        switch self {
+        case .member:
+            return "云乐坊会员"
+        case .free:
+            return "免费基础版"
+        case .selfHosted:
+            return "自建模式"
+        case .unavailable:
+            return "会员状态待确认"
+        }
+    }
+
+    public var tintColor: Color {
+        switch self {
+        case .member, .unavailable:
+            return .orange
+        case .free:
+            return .accentColor
+        case .selfHosted:
+            return .secondary
+        }
+    }
+}
+
+/// Capsule badge rendering a unified YunLeFun membership tier label.
+public struct YunleMembershipBadgeView: View {
+    private let tier: YunleMembershipTierDisplay
+    private let accentColor: Color?
+
+    public init(tier: YunleMembershipTierDisplay, accentColor: Color? = nil) {
+        self.tier = tier
+        self.accentColor = accentColor
+    }
+
+    private var foreground: Color {
+        accentColor ?? tier.tintColor
+    }
+
+    private var background: Color {
+        switch tier {
+        case .selfHosted:
+            return Color.secondary.opacity(0.14)
+        case .member, .free, .unavailable:
+            return foreground.opacity(0.14)
+        }
+    }
+
+    public var body: some View {
+        Text(tier.label)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(background, in: Capsule())
+    }
+}
+
+/// Compact icon-only refresh button paired with an inline loading spinner.
+public struct YunleCompactRefreshButton: View {
+    private let isLoading: Bool
+    private let accessibilityLabel: String
+    private let action: () -> Void
+
+    public init(
+        isLoading: Bool,
+        accessibilityLabel: String = "刷新账号资料与会员状态",
+        action: @escaping () -> Void
+    ) {
+        self.isLoading = isLoading
+        self.accessibilityLabel = accessibilityLabel
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            Group {
+                if isLoading {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(isLoading)
+        .accessibilityLabel(accessibilityLabel)
+    }
+}

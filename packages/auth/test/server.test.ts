@@ -5,9 +5,13 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { describe, expect, it } from 'vitest'
 import { YLF_AUTH_ISSUER } from '../src/protocol'
 import {
+  createAccountStatusClient,
+  createMembershipAuthorityClient,
   extractBearerToken,
   fetchUserInfo,
   verifyAccessToken,
+  YLF_MEMBERSHIP_AUTHORITY_CONTRACT,
+  YLF_STORAGE_MEMBERSHIP_CONTRACT,
 } from '../src/server'
 
 async function signAccessToken(
@@ -180,5 +184,169 @@ describe('auth server verifier', () => {
     await expect(fetchUserInfo('valid-access-token-123456', {
       fetch: async () => new Response(null, { status: 401 }),
     })).rejects.toMatchObject({ statusCode: 401, code: 'AUTH_REQUIRED' })
+  })
+})
+
+describe('internal account status & membership authority clients', () => {
+  it('checks account admission status with failure backoff and strict clientId/uid validation', async () => {
+    let nowMs = 1_700_000_000_000
+    let mode: 'allow' | 'deny' | 'wrong_client' | '503' = 'allow'
+    let calls = 0
+
+    const client = createAccountStatusClient({
+      url: 'http://yunlefun-auth:3001/internal/account-status',
+      secret: 'status-secret',
+      failureBackoffMs: 1000,
+      now: () => nowMs,
+      fetch: async (_input, init) => {
+        calls += 1
+        expect(init?.redirect).toBe('error')
+        expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer status-secret')
+        if (mode === '503')
+          return new Response('down', { status: 503 })
+        const body = JSON.parse(String(init?.body ?? '{}')) as { uid: string, clientId: string }
+        return new Response(JSON.stringify({
+          uid: body.uid,
+          clientId: mode === 'wrong_client' ? 'other-client' : body.clientId,
+          active: mode === 'allow',
+        }), { status: 200 })
+      },
+    })
+
+    expect(await client.check('u-1', 'todo-ios')).toBe('allow')
+    mode = 'deny'
+    expect(await client.check('u-1', 'todo-ios')).toBe('deny')
+    mode = 'wrong_client'
+    expect(await client.check('u-1', 'todo-ios')).toBe('unavailable')
+
+    mode = '503'
+    expect(await client.check('u-1', 'todo-ios')).toBe('unavailable')
+    const callsAfter503 = calls
+    // Within backoff window -> short-circuits to unavailable without calling fetch
+    expect(await client.check('u-1', 'todo-ios')).toBe('unavailable')
+    expect(calls).toBe(callsAfter503)
+
+    nowMs += 1001
+    mode = 'allow'
+    expect(await client.check('u-1', 'todo-ios')).toBe('allow')
+    expect(calls).toBe(callsAfter503 + 1)
+  })
+
+  it('resolves membership-authority/v1 and file-quota-membership/v1, validates nonces/records, caches confirmed states only, and respects bypassCache', async () => {
+    let nowMs = 1_700_000_000_000
+    const secret = 'm'.repeat(32)
+
+    expect(() => createMembershipAuthorityClient({
+      url: 'http://yunlefun-main-api:3816/internal/v1/finance/membership-authority',
+      secret: 'short',
+    })).toThrow(/at least 32/)
+
+    // 1. Canonical membership-authority/v1 (auto-detected)
+    let canonicalCalls = 0
+    let canonicalMode: 'active' | 'expired' | 'null' | 'bad_nonce' | 'inconsistent' | '503' = 'active'
+    const canonicalClient = createMembershipAuthorityClient({
+      url: 'http://yunlefun-main-api:3816/internal/v1/finance/membership-authority',
+      secret,
+      cacheTtlMs: 60_000,
+      now: () => nowMs,
+      fetch: async (_input, init) => {
+        canonicalCalls += 1
+        const headers = init?.headers as Record<string, string>
+        expect(headers.Authorization).toBe(`Bearer ${secret}`)
+        expect(headers['X-Yunle-Membership-Authority']).toBe(YLF_MEMBERSHIP_AUTHORITY_CONTRACT)
+        const body = JSON.parse(String(init?.body ?? '{}')) as { contract: string, uid: string, nonce: string }
+        expect(body.contract).toBe(YLF_MEMBERSHIP_AUTHORITY_CONTRACT)
+        expect(body.nonce).toMatch(/^[0-9a-f]{64}$/)
+
+        if (canonicalMode === '503')
+          return new Response('unavailable', { status: 503 })
+
+        const base = {
+          contract: YLF_MEMBERSHIP_AUTHORITY_CONTRACT,
+          uid: body.uid,
+          nonce: canonicalMode === 'bad_nonce' ? '0'.repeat(64) : body.nonce,
+          tenant: 'yunlefun-8g7ybcxc7345c490',
+          authority: 'native',
+        }
+        if (canonicalMode === 'null')
+          return new Response(JSON.stringify({ ...base, membershipActive: false, membership: null }), { status: 200 })
+
+        if (canonicalMode === 'inconsistent') {
+          return new Response(JSON.stringify({
+            ...base,
+            membershipActive: true,
+            membership: { expireAt: nowMs - 1000, level: 'pro' },
+          }), { status: 200 })
+        }
+
+        const expireAt = canonicalMode === 'active' ? nowMs + 10_000 : nowMs - 1000
+        return new Response(JSON.stringify({
+          ...base,
+          membershipActive: canonicalMode === 'active',
+          membership: { expireAt, level: 'pro' },
+        }), { status: 200 })
+      },
+    })
+
+    const first = await canonicalClient.resolve('u-1')
+    expect(first).toEqual({ status: 'active', active: true, expireAt: nowMs + 10_000, level: 'pro' })
+    expect(canonicalCalls).toBe(1)
+
+    // Cached hit within TTL
+    const cached = await canonicalClient.resolve('u-1')
+    expect(cached).toEqual(first)
+    expect(canonicalCalls).toBe(1)
+
+    // bypassCache refreshes immediately
+    canonicalMode = 'expired'
+    const expired = await canonicalClient.resolve('u-1', { bypassCache: true })
+    expect(expired).toEqual({ status: 'inactive', active: false, expireAt: nowMs - 1000, level: 'pro' })
+    expect(canonicalCalls).toBe(2)
+
+    // TTL expiry triggers fresh fetch
+    nowMs += 60_001
+    canonicalMode = 'null'
+    const nullResult = await canonicalClient.resolve('u-1')
+    expect(nullResult).toEqual({ status: 'inactive', active: false, expireAt: null, level: null })
+    expect(canonicalCalls).toBe(3)
+
+    // Never caches unavailable
+    canonicalMode = '503'
+    const unavail1 = await canonicalClient.resolve('u-1', { bypassCache: true })
+    expect(unavail1).toEqual({ status: 'unavailable', active: false, expireAt: null, level: null })
+    canonicalMode = 'bad_nonce'
+    const unavail2 = await canonicalClient.resolve('u-1')
+    expect(unavail2.status).toBe('unavailable')
+    canonicalMode = 'inconsistent'
+    const unavail3 = await canonicalClient.resolve('u-1')
+    expect(unavail3.status).toBe('unavailable')
+    expect(canonicalCalls).toBe(6)
+
+    // 2. Legacy file-quota-membership/v1 (auto-detected by /storage-membership)
+    const legacyClient = createMembershipAuthorityClient({
+      url: 'http://yunlefun-main-api:3816/internal/v1/finance/storage-membership',
+      secret,
+      now: () => nowMs,
+      fetch: async (_input, init) => {
+        const headers = init?.headers as Record<string, string>
+        expect(headers['X-Yunle-Storage-Membership']).toBe(YLF_STORAGE_MEMBERSHIP_CONTRACT)
+        const body = JSON.parse(String(init?.body ?? '{}')) as { contract: string, uid: string, nonce: string }
+        expect(body.contract).toBe(YLF_STORAGE_MEMBERSHIP_CONTRACT)
+        return new Response(JSON.stringify({
+          contract: YLF_STORAGE_MEMBERSHIP_CONTRACT,
+          uid: body.uid,
+          nonce: body.nonce,
+          tenant: 'yunlefun-8g7ybcxc7345c490',
+          authority: 'native',
+          membership: { expireAt: nowMs + 5000, level: 2 },
+        }), { status: 200 })
+      },
+    })
+    expect(await legacyClient.resolve('u-2')).toEqual({
+      status: 'active',
+      active: true,
+      expireAt: nowMs + 5000,
+      level: 2,
+    })
   })
 })

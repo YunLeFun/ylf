@@ -106,10 +106,15 @@ startAuthLogout({
 
 如只需拿回授权码给 BFF 后端代换 token，可只调用 `consumeAuthCallback()`。
 
-## 4. 服务端 / Edge 验签（`@yunlefun/auth/server`）
+## 4. 服务端 / Edge 验签与内部权威查询（`@yunlefun/auth/server`）
 
 ```ts
-import { fetchUserInfo, verifyAccessToken } from '@yunlefun/auth/server'
+import {
+  createAccountStatusClient,
+  createMembershipAuthorityClient,
+  fetchUserInfo,
+  verifyAccessToken,
+} from '@yunlefun/auth/server'
 
 // 校验 EdDSA (`at+jwt`) access token，强绑定 resource (aud)、issuer、azp === client_id
 const verified = await verifyAccessToken(request.headers.get('authorization'), {
@@ -120,6 +125,19 @@ const verified = await verifyAccessToken(request.headers.get('authorization'), {
 
 // 按需拉取 userinfo（自动拒绝匿名、封禁、停用账号）
 const user = await fetchUserInfo(request.headers.get('authorization'))
+
+// 内部账号准入核验（POST /internal/account-status，仅负责 active 准入，不含会员态）
+const accountStatus = createAccountStatusClient({
+  url: 'http://yunlefun-auth:3001/internal/account-status',
+  secret: process.env.AUTH_STATUS_SECRET!,
+})
+
+// 内部会员权威查询（POST /internal/v1/finance/membership-authority，三态 active / inactive / unavailable）
+const membershipAuthority = createMembershipAuthorityClient({
+  url: 'http://yunlefun-main-api:3816/internal/v1/finance/membership-authority',
+  secret: process.env.MEMBERSHIP_AUTHORITY_SECRET!,
+  cacheTtlMs: 120_000,
+})
 ```
 
 ## 与 `@yunlefun/sso` 的关系

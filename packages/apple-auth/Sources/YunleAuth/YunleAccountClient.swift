@@ -157,6 +157,38 @@ public final class YunleAccountClient: Sendable {
         )
     }
 
+    public func fetchAccountSnapshot(accessToken: String) async throws -> YunleAccountSnapshot {
+        guard OAuthProtocol.isSecureAuthURL(platformAPIOrigin, allowLocalhostHttp: config.allowLocalhostHttp),
+              let url = URL(string: "\(platformAPIOrigin)/v1/account/me")
+        else {
+            throw YunleAuthError.invalidConfiguration("Invalid platformAPIOrigin: \(platformAPIOrigin)")
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 15
+        request.setValue("Bearer \(accessToken.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await transport(request)
+        guard let http = response as? HTTPURLResponse else {
+            throw YunleAccountDeletionError.invalidResponse
+        }
+
+        if (200..<300).contains(http.statusCode) {
+            do {
+                return try JSONDecoder().decode(YunleAccountSnapshot.self, from: data)
+            } catch {
+                throw YunleAccountDeletionError.invalidResponse
+            }
+        }
+
+        let errorJSON = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let code = (errorJSON?["code"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message = (errorJSON?["error"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "HTTP \(http.statusCode)"
+        throw YunleAccountDeletionError.httpError(status: http.statusCode, code: code, message: message)
+    }
+
     public func fetchDeletionStatus(accessToken: String) async throws -> YunleAccountDeletionStatus {
         try await sendDeletionRequest(method: "GET", accessToken: accessToken, body: nil)
     }

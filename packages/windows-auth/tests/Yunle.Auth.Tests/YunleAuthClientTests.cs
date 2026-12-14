@@ -267,4 +267,49 @@ public sealed class YunleAuthClientTests
         Assert.Equal("startDeviceAuth", seenMethods[0].Action);
         Assert.Equal("refreshEntitlement", seenMethods[1].Action);
     }
+
+    [Fact]
+    public async Task FetchAccountSnapshotAsync_ParsesMemberFreeAndHttpErrors()
+    {
+        var nextStatus = HttpStatusCode.OK;
+        var nextBody = """{"coin":88,"membership":{"isActive":true,"level":"pro","expireAt":1800000000000}}""";
+        var httpClient = new HttpClient(new StubHttpMessageHandler((request, _) =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal("https://api.yunle.fun/v1/account/me", request.RequestUri?.ToString());
+            Assert.Equal("Bearer token-win", request.Headers.Authorization?.Parameter);
+            return new HttpResponseMessage(nextStatus)
+            {
+                Content = new StringContent(nextBody, Encoding.UTF8, "application/json"),
+            };
+        }));
+
+        var accountClient = new YunleAccountClient(
+            new YunleAuthConfig
+            {
+                ClientId = "todo-windows",
+                Redirect = new AuthRedirect.CustomScheme("fun.yunle.todo.windows", "/oauth/callback"),
+                Resource = "https://todo-api.yunle.fun",
+            },
+            httpClient: httpClient);
+
+        var member = await accountClient.FetchAccountSnapshotAsync("token-win");
+        Assert.Equal(88, member.Coin);
+        Assert.True(member.Membership.IsActive);
+        Assert.Equal("pro", member.Membership.Level);
+        Assert.Equal(1800000000000, member.Membership.ExpireAt);
+
+        nextBody = """{"coin":0,"membership":{"isActive":false,"level":null,"expireAt":null}}""";
+        var free = await accountClient.FetchAccountSnapshotAsync("token-win");
+        Assert.False(free.Membership.IsActive);
+        Assert.Null(free.Membership.Level);
+        Assert.Null(free.Membership.ExpireAt);
+
+        nextStatus = HttpStatusCode.Unauthorized;
+        nextBody = """{"error":"unauthorized","code":"invalid_token"}""";
+        var ex = await Assert.ThrowsAsync<YunleAccountDeletionException>(() => accountClient.FetchAccountSnapshotAsync("token-win"));
+        Assert.Equal(AccountDeletionErrorKind.HttpError, ex.Kind);
+        Assert.Equal(401, ex.HttpStatus);
+        Assert.Equal("invalid_token", ex.ErrorCode);
+    }
 }

@@ -480,6 +480,28 @@ public struct YunleAccountDeletionStatus: Codable, Sendable, Equatable {
     }
 }
 
+public struct YunleAccountMembership: Codable, Equatable, Sendable {
+    public let isActive: Bool
+    public let level: String?
+    public let expireAt: Int64?
+
+    public init(isActive: Bool, level: String? = nil, expireAt: Int64? = nil) {
+        self.isActive = isActive
+        self.level = level
+        self.expireAt = expireAt
+    }
+}
+
+public struct YunleAccountSnapshot: Codable, Equatable, Sendable {
+    public let coin: Int
+    public let membership: YunleAccountMembership
+
+    public init(coin: Int, membership: YunleAccountMembership) {
+        self.coin = coin
+        self.membership = membership
+    }
+}
+
 public enum YunleAccountDeletionError: Error, LocalizedError, Sendable, Equatable {
     case stepUpRequired(maxAge: Int, scope: String?)
     case accountMismatch(expectedUID: String, actualUID: String)

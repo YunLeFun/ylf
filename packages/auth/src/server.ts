@@ -28,6 +28,25 @@ import {
 } from './userinfo'
 
 export {
+  createAccountStatusClient,
+  createMembershipAuthorityClient,
+  YLF_MEMBERSHIP_AUTHORITY_CONTRACT,
+  YLF_MEMBERSHIP_AUTHORITY_HEADER,
+  YLF_STORAGE_MEMBERSHIP_CONTRACT,
+  YLF_STORAGE_MEMBERSHIP_HEADER,
+} from './internal'
+export type {
+  AccountStatusClient,
+  AccountStatusClientOptions,
+  AccountStatusDecision,
+  MembershipAuthorityClient,
+  MembershipAuthorityClientOptions,
+  MembershipAuthorityProtocol,
+  MembershipAuthorityResolveOptions,
+  MembershipAuthorityResult,
+  MembershipAuthorityStatus,
+} from './internal'
+export {
   AuthVerificationError,
   extractBearerToken,
   fetchUserInfo,

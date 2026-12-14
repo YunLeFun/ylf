@@ -26,6 +26,27 @@ public sealed record YunleStepUpAccessToken(
     string? IdToken = null
 );
 
+public sealed record YunleAccountMembership
+{
+    [JsonPropertyName("isActive")]
+    public bool IsActive { get; init; }
+
+    [JsonPropertyName("level")]
+    public string? Level { get; init; }
+
+    [JsonPropertyName("expireAt")]
+    public long? ExpireAt { get; init; }
+}
+
+public sealed record YunleAccountSnapshot
+{
+    [JsonPropertyName("coin")]
+    public int Coin { get; init; }
+
+    [JsonPropertyName("membership")]
+    public YunleAccountMembership Membership { get; init; } = new();
+}
+
 public sealed record YunleAccountDeletionStatus
 {
     [JsonPropertyName("status")]
@@ -218,6 +239,60 @@ public sealed class YunleAccountClient
 
         var expiresAt = _nowMs() + Math.Max(tokens.ExpiresIn, 1) * 1000;
         return new YunleStepUpAccessToken(tokens.AccessToken, actualUid, expiresAt, tokens.Scope, tokens.IdToken);
+    }
+
+    public async Task<YunleAccountSnapshot> FetchAccountSnapshotAsync(
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        if (!OAuthProtocol.IsSecureAuthUrl(PlatformApiOrigin, Config.AllowLocalhostHttp)
+            || !Uri.TryCreate($"{PlatformApiOrigin}/v1/account/me", UriKind.Absolute, out var uri))
+        {
+            throw new YunleAuthException(YunleAuthErrorCode.InvalidConfiguration, $"Invalid platformApiOrigin: {PlatformApiOrigin}");
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken.Trim());
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+
+        if (response.IsSuccessStatusCode)
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<YunleAccountSnapshot>(body)
+                    ?? throw new YunleAccountDeletionException(AccountDeletionErrorKind.InvalidResponse, "账号信息响应为空");
+            }
+            catch (JsonException ex)
+            {
+                throw new YunleAccountDeletionException(AccountDeletionErrorKind.InvalidResponse, "账号信息 JSON 无效", innerException: ex);
+            }
+        }
+
+        string? code = null;
+        string? message = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                if (doc.RootElement.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String)
+                    code = c.GetString()?.Trim();
+                if (doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String)
+                    message = e.GetString()?.Trim();
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        throw new YunleAccountDeletionException(
+            AccountDeletionErrorKind.HttpError,
+            message ?? $"HTTP {(int)response.StatusCode}",
+            (int)response.StatusCode,
+            code);
     }
 
     public Task<YunleAccountDeletionStatus> GetDeletionStatusAsync(string accessToken, CancellationToken cancellationToken = default) =>
