@@ -26,7 +26,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: 10.0.x
 
       - name: Run Yunle.Auth unit & conformance tests
         run: dotnet test packages/windows-auth/tests/Yunle.Auth.Tests/Yunle.Auth.Tests.csproj --configuration Release
@@ -40,7 +40,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: 10.0.x
 
       - name: Build Yunle.WindowsAuth solution
         run: dotnet build packages/windows-auth/Yunle.WindowsAuth.slnx --configuration Release

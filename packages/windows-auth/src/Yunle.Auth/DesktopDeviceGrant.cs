@@ -143,7 +143,7 @@ public sealed class DesktopDeviceGrantClient
         await _refreshLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var _ = await SendActionRawAsync(
+            _ = await SendActionRawAsync(
                 new
                 {
                     action = "revokeEntitlement",
