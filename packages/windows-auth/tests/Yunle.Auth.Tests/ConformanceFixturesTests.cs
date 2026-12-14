@@ -7,18 +7,25 @@ public sealed class ConformanceFixturesTests
 {
     private static JsonDocument LoadFixtures()
     {
-        var candidates = new[]
+        var direct = Path.Combine(AppContext.BaseDirectory, "fixtures.json");
+        if (File.Exists(direct))
+            return JsonDocument.Parse(File.ReadAllText(direct));
+
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
         {
-            Path.Combine(AppContext.BaseDirectory, "fixtures.json"),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "auth-conformance", "fixtures.json")),
-            Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "..", "..", "auth-conformance", "fixtures.json")),
-            Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "packages", "auth-conformance", "fixtures.json")),
-        };
+            var candidateA = Path.Combine(dir.FullName, "auth-conformance", "fixtures.json");
+            if (File.Exists(candidateA))
+                return JsonDocument.Parse(File.ReadAllText(candidateA));
 
-        var found = candidates.FirstOrDefault(File.Exists)
-            ?? throw new FileNotFoundException($"Could not locate auth-conformance/fixtures.json from {AppContext.BaseDirectory}");
+            var candidateB = Path.Combine(dir.FullName, "packages", "auth-conformance", "fixtures.json");
+            if (File.Exists(candidateB))
+                return JsonDocument.Parse(File.ReadAllText(candidateB));
 
-        return JsonDocument.Parse(File.ReadAllText(found));
+            dir = dir.Parent;
+        }
+
+        throw new FileNotFoundException($"Could not locate auth-conformance/fixtures.json from {AppContext.BaseDirectory}");
     }
 
     private static bool AppliesToWindows(JsonElement item)
