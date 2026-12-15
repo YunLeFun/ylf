@@ -4,7 +4,7 @@ import StoreKit
 import UIKit
 #endif
 
-public enum YunleAppAccentStyle: String, Equatable, Sendable {
+public enum YunleAppAccentStyle: String, Equatable, Sendable, Codable {
     case indigo
     case orange
     case blue
@@ -24,7 +24,7 @@ public enum YunleAppAccentStyle: String, Equatable, Sendable {
     }
 }
 
-public struct YunleAppCatalogItem: Identifiable, Equatable, Sendable {
+public struct YunleAppCatalogItem: Identifiable, Equatable, Sendable, Codable {
     public let id: String
     public let name: String
     public let subtitle: String
@@ -32,6 +32,7 @@ public struct YunleAppCatalogItem: Identifiable, Equatable, Sendable {
     public let accentStyle: YunleAppAccentStyle
     public let appStoreID: String?
     public let websiteURL: URL
+    public let iconURL: URL?
 
     public init(
         id: String,
@@ -40,7 +41,8 @@ public struct YunleAppCatalogItem: Identifiable, Equatable, Sendable {
         systemImage: String,
         accentStyle: YunleAppAccentStyle,
         appStoreID: String? = nil,
-        websiteURL: URL
+        websiteURL: URL,
+        iconURL: URL? = nil
     ) {
         self.id = id
         self.name = name
@@ -49,46 +51,15 @@ public struct YunleAppCatalogItem: Identifiable, Equatable, Sendable {
         self.accentStyle = accentStyle
         self.appStoreID = appStoreID
         self.websiteURL = websiteURL
+        self.iconURL = iconURL
     }
 
-    public static let defaultCatalog: [YunleAppCatalogItem] = [
-        YunleAppCatalogItem(
-            id: "yunlefun",
-            name: "云乐坊",
-            subtitle: "云乐坊应用入口与统一账号中心",
-            systemImage: "sparkles.square.filled.on.square",
-            accentStyle: .indigo,
-            appStoreID: "6759859441",
-            websiteURL: URL(string: "https://apps.yunle.fun")!
-        ),
-        YunleAppCatalogItem(
-            id: "cook",
-            name: "云食册",
-            subtitle: "有什么食材，就做什么菜",
-            systemImage: "fork.knife",
-            accentStyle: .orange,
-            appStoreID: "6824589542",
-            websiteURL: URL(string: "https://cook.yunle.fun")!
-        ),
-        YunleAppCatalogItem(
-            id: "life",
-            name: "云生",
-            subtitle: "把值得记住的生活瞬间做成纪念章",
-            systemImage: "star.circle.fill",
-            accentStyle: .blue,
-            appStoreID: "6824286526",
-            websiteURL: URL(string: "https://life.yunle.fun")!
-        ),
-        YunleAppCatalogItem(
-            id: "todo",
-            name: "云待办",
-            subtitle: "简洁、离线优先的跨端待办工作台",
-            systemImage: "checkmark.circle.fill",
-            accentStyle: .cyan,
-            appStoreID: nil,
-            websiteURL: URL(string: "https://todo.yunle.fun")!
-        ),
-    ]
+    public static let defaultCatalog: [YunleAppCatalogItem] = {
+        guard let url = Bundle.module.url(forResource: "recommendations", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let items = try? RecommendationCatalog.decode(data) else { return [] }
+        return items
+    }()
 
     public static func catalog(
         excludingProductID productID: String?,
@@ -107,7 +78,14 @@ public struct YunleAppCatalogItem: Identifiable, Equatable, Sendable {
 }
 
 public struct SupportAppsSection: View {
-    private let items: [YunleAppCatalogItem]
+    private let currentProductID: String?
+    private let customItems: [YunleAppCatalogItem]?
+    @State private var recommendations = YunleAppCatalogItem.defaultCatalog
+
+    private var items: [YunleAppCatalogItem] {
+        YunleAppCatalogItem.catalog(excludingProductID: currentProductID, items: customItems ?? recommendations)
+    }
+
     private let sectionTitle: String
     private let openWebsite: (URL) -> Void
 
@@ -118,41 +96,46 @@ public struct SupportAppsSection: View {
 
     public init(
         currentProductID: String? = nil,
-        items: [YunleAppCatalogItem] = YunleAppCatalogItem.defaultCatalog,
+        items: [YunleAppCatalogItem]? = nil,
         sectionTitle: String = "云乐坊作品",
         openWebsite: @escaping (URL) -> Void
     ) {
-        self.items = YunleAppCatalogItem.catalog(excludingProductID: currentProductID, items: items)
+        self.currentProductID = currentProductID
+        self.customItems = items
         self.sectionTitle = sectionTitle
         self.openWebsite = openWebsite
     }
 
     public var body: some View {
-        if !items.isEmpty {
-            Section(sectionTitle) {
-                ForEach(items) { item in
-                    Button {
-                        openItem(item)
-                    } label: {
-                        HStack(spacing: 12) {
-                            SettingsRowLabel(
-                                item.name,
-                                systemImage: item.systemImage,
-                                color: item.accentStyle.color,
-                                subtitle: item.subtitle
-                            )
-                            if loadingItemID == item.id {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                SettingsExternalLinkTrailing()
-                            }
+        Section {
+            ForEach(items) { item in
+                Button {
+                    openItem(item)
+                } label: {
+                    HStack(spacing: 12) {
+                        SettingsRowContent(title: item.name, subtitle: item.subtitle) {
+                            ProductArtwork(item: item)
+                        }
+                        if loadingItemID == item.id {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            SettingsExternalLinkTrailing()
                         }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(loadingItemID == item.id)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .disabled(loadingItemID == item.id)
             }
+        } header: {
+            if !items.isEmpty { Text(sectionTitle) }
+        }
+        .task(id: customItems == nil) {
+            guard customItems == nil else { return }
+            let catalog = RecommendationCatalog.shared
+            if let cached = await catalog.cachedItems() { recommendations = cached }
+            if let fresh = await catalog.refresh(), !Task.isCancelled { recommendations = fresh }
         }
     }
 

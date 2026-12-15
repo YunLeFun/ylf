@@ -39,8 +39,6 @@ public struct SettingsIconBadge: View {
 
 /// Top-level Settings row combining a `SettingsIconBadge`, title, and optional subtitle with Dynamic Type support.
 public struct SettingsRowLabel: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
     private let title: String
     private let image: Image
     private let color: Color
@@ -62,8 +60,21 @@ public struct SettingsRowLabel: View {
     }
 
     public var body: some View {
-        HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
+        SettingsRowContent(title: title, subtitle: subtitle) {
             SettingsIconBadge(image: image, color: color)
+        }
+    }
+}
+
+struct SettingsRowContent<Icon: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let title: String
+    let subtitle: String?
+    @ViewBuilder let icon: () -> Icon
+
+    var body: some View {
+        HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
+            icon()
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.body)

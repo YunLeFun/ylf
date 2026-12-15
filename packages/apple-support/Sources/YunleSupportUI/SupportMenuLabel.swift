@@ -47,7 +47,7 @@ public struct SupportMenuLabel: View {
 
     public var body: some View {
         HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
-            leadingIcon
+            icon.leadingIcon
                 .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
             if let stackedDetail {
@@ -94,8 +94,11 @@ public struct SupportMenuLabel: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder private var leadingIcon: some View {
-        switch icon {
+}
+
+extension SupportMenuIcon {
+    @ViewBuilder var leadingIcon: some View {
+        switch self {
         case .system(let name):
             Image(systemName: name)
                 .font(.system(size: 20))

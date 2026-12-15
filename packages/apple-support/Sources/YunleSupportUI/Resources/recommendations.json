@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    {
+      "id": "yunlefun",
+      "name": "云乐坊",
+      "subtitle": "云乐坊应用入口与统一账号中心",
+      "systemImage": "sparkles.square.filled.on.square",
+      "appStoreID": "6759859441",
+      "websiteURL": "https://apps.yunle.fun",
+      "accentStyle": "indigo",
+      "iconURL": "https://apps.yunle.fun/showcase/app-icon.png"
+    },
+    {
+      "id": "cook",
+      "name": "云食册",
+      "subtitle": "有什么食材，就做什么菜",
+      "systemImage": "fork.knife",
+      "appStoreID": "6824589542",
+      "websiteURL": "https://cook.yunle.fun",
+      "accentStyle": "orange",
+      "iconURL": "https://cook.yunle.fun/apple-touch-icon.png"
+    },
+    {
+      "id": "life",
+      "name": "云生",
+      "subtitle": "把值得记住的生活瞬间做成纪念章",
+      "systemImage": "star.circle.fill",
+      "appStoreID": "6824286526",
+      "websiteURL": "https://life.yunle.fun",
+      "accentStyle": "blue",
+      "iconURL": "https://life.yunle.fun/apple-touch-icon.png"
+    },
+    {
+      "id": "todo",
+      "name": "云待办",
+      "subtitle": "简洁、离线优先的跨端待办工作台",
+      "systemImage": "checkmark.circle.fill",
+      "websiteURL": "https://todo.yunle.fun",
+      "accentStyle": "cyan",
+      "iconURL": "https://todo.yunle.fun/apple-touch-icon.png"
+    }
+  ]
+}

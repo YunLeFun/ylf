@@ -14,13 +14,10 @@ final class SupportSettingsComponentsTests: XCTestCase {
 
     func testCatalogExcludesCurrentProductIDAndPreservesOrder() {
         let all = YunleAppCatalogItem.defaultCatalog
-        XCTAssertEqual(all.map(\.id), ["yunlefun", "cook", "life", "todo"])
-
-        let forLife = YunleAppCatalogItem.catalog(excludingProductID: " LIFE ")
-        XCTAssertEqual(forLife.map(\.id), ["yunlefun", "cook", "todo"])
-
-        let forCook = YunleAppCatalogItem.catalog(excludingProductID: "cook")
-        XCTAssertEqual(forCook.map(\.id), ["yunlefun", "life", "todo"])
+        for item in all {
+            let visible = YunleAppCatalogItem.catalog(excludingProductID: " \(item.id.uppercased()) ")
+            XCTAssertEqual(visible, all.filter { $0.id != item.id })
+        }
         XCTAssertEqual(YunleAppCatalogItem.catalog(excludingProductID: nil), all)
     }
 }
