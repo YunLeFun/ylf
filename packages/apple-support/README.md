@@ -1,27 +1,19 @@
 # YunleSupportUI
 
-云乐坊、云食册和云生共用的 SwiftUI 支持界面。最低支持 iOS 16 / macOS 13，以根目录 `Package.swift` 作为远程 Swift Package 入口。
+云乐坊应用系列的共享 SwiftUI 支持界面。最低支持 iOS 16 / macOS 13，以根目录 `Package.swift` 作为远程 Swift Package 入口。
 
 模块提供菜单、TestFlight 指引和 iOS App 内网页容器。表单、工单和帮助由支持网站统一维护；宿主继续管理原生账号、授权与诊断日志，不依赖安装云乐坊 App。
 
 ## 推荐作品目录
 
-在 SwiftUI 的 Form 或 List 中接入，传入本应用的稳定 ID。组件按目录顺序展示并自动排除当前应用。iOS 优先使用 StoreKit，无法打开时回退到宿主提供的网页操作。macOS 直接使用网页操作。
+在「关于」页使用 `SupportAppsSection(currentProductID:openWebsite:)`，按远程目录排序并排除当前应用。云乐坊传 `yunlefun`，云待办传 `todo`。
 
-```swift
-SupportAppsSection(currentProductID: "todo") { url in openURL(url) }
-```
-
-编辑 [recommendations.json](Sources/YunleSupportUI/Resources/recommendations.json) 并运行 `swift test`。合入 main 后，[线上目录](https://raw.githubusercontent.com/YunLeFun/ylf/main/packages/apple-support/Sources/YunleSupportUI/Resources/recommendations.json) 会供已接入的版本读取，无需更新依赖。数组顺序即推荐顺序，移除条目即可停止推荐，空数组隐藏整个分组。回滚时还原该文件的上一个有效版本。远端变更仅影响推荐展示，不决定应用的上架或账号状态。
-
-- `schemaVersion` 为 1，`items` 最多 32 项。`id` 唯一，使用小写字母、数字和连字符，长度不超过 64。保留既有 ID，以免影响当前应用过滤。
-- `name` 最长 48 字，`subtitle` 最长 160 字。`websiteURL` 与可选 `iconURL` 使用 yunle.fun 或其子域的 HTTPS 直链。图标用不超过 1 MiB 的 PNG。换图时更改 URL 即可绕过旧图缓存。可选 `appStoreID` 使用数字字符串。
-- `systemImage` 和 `accentStyle`（indigo、orange、blue、cyan）用于无图回退。新增产品可在 Resources 中添加 `product-<id>.png`，随下一版 SDK 提供离线图标。
-- 打开页面时优先读本地数据。目录缓存一小时，图片按 URL 缓存一天。网络异常或校验失败时保留上次有效数据，首次离线使用 SDK 随包目录。目录上限 64 KiB。显式传入 `items:` 跳过远程目录，适合需要自定义列表的宿主。
+- [接入与维护指南](../../docs/guide/apple-recommendations.md) 包含 XcodeGen 配置、SwiftUI 示例、应用 ID、缓存和验收说明。
+- [编辑推荐目录](Sources/YunleSupportUI/Resources/recommendations.json) · [查看线上 JSON](https://raw.githubusercontent.com/YunLeFun/ylf/main/packages/apple-support/Sources/YunleSupportUI/Resources/recommendations.json)
 
 ## 接入
 
-XcodeGen 在 `packages` 中添加 `https://github.com/YunLeFun/ylf.git`，固定已验证的提交，并在目标的依赖中选择 `YunleSupportUI` 产品；三个 App 应同步升级这个提交。
+XcodeGen 在 `packages` 中添加 `https://github.com/YunLeFun/ylf.git`，固定已验证的提交，并在目标的依赖中选择 `YunleSupportUI` 产品。
 
 ```swift
 import YunleSupportUI

@@ -12,7 +12,7 @@ YunLeFun 的公共 SDK 与 CLI monorepo，统一维护 `@yunlefun/*` 包。各�
 | [`YunleAuth` / `YunleAuthBrowser`](packages/apple-auth)                   | iOS/macOS OAuth 2.0 + PKCE 客户端与 Keychain 会话状态机   |
 | [`fun.yunle:auth`](packages/android-auth)                                 | Android OAuth 2.0 + PKCE 客户端与 KeyStore 会话状态机     |
 | [`Yunle.Auth` / `Yunle.Auth.WinUI`](packages/windows-auth)                | Windows (.NET 10) OAuth 2.0 + PKCE、DPAPI 与桌面 DPoP SDK |
-| [`YunleSupportUI`](packages/apple-support)                                | iOS/macOS 反馈菜单、品牌图标与 TestFlight 指引            |
+| [`YunleSupportUI`](packages/apple-support)                                | iOS/macOS 推荐作品、反馈菜单与 TestFlight 指引            |
 | [`ylf`](packages/ylf)                                                     | 云乐坊 CLI                                                |
 
 ```sh
@@ -20,6 +20,8 @@ pnpm add @yunlefun/support-client@^0.4.0
 ```
 
 SDK 发布使用 GitHub Actions 和 npm Trusted Publishing（OIDC），见[发布指南](.github/workflows/RELEASING.md)。Support 主服务与业务数据继续由私有仓库管理。
+
+Apple 客户端文档见 [推荐作品接入与目录维护](docs/guide/apple-recommendations.md) 和 [原生支持中心接入](docs/guide/native-support.md)。
 
 CLI 用户文档见 [`packages/ylf/README.md`](packages/ylf/README.md)，Pages 完整指南见 <https://wiki.yunle.fun/technical/frontend/cloud-storage/pages-hosting>。
 
