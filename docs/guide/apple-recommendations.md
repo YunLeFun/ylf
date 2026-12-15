@@ -41,12 +41,12 @@ struct AboutView: View {
 
 `currentProductID` 填当前应用的目录 ID。Bundle ID、App Store 数字 ID 和中文名称都不能代替它。组件会忽略首尾空白和大小写。省略参数或传入未匹配的值时，会显示完整列表。
 
-| 应用 | 目录 ID | 接入示例 |
-| --- | --- | --- |
+| 应用   | 目录 ID    | 接入示例                                                                                                                                                                                                               |
+| ------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 云乐坊 | `yunlefun` | [iOS](https://github.com/YunLeFun/apps.yunle.fun/blob/main/apps/ios/YunleFun/Features/Me/MeView.swift) · [macOS](https://github.com/YunLeFun/apps.yunle.fun/blob/main/apps/macos/YunleFunMac/App/YunleFunMacApp.swift) |
-| 云待办 | `todo` | [iOS](https://github.com/YunLeFun/todo/blob/main/apps/ios/YunleTodo/UI/Account/AboutView.swift) · [macOS](https://github.com/YunLeFun/todo/blob/main/apps/macos/YunleTodoMac/UI/MacAccountSettingsView.swift) |
-| 云食册 | `cook` | — |
-| 云生 | `life` | — |
+| 云待办 | `todo`     | [iOS](https://github.com/YunLeFun/todo/blob/main/apps/ios/YunleTodo/UI/Account/AboutView.swift) · [macOS](https://github.com/YunLeFun/todo/blob/main/apps/macos/YunleTodoMac/UI/MacAccountSettingsView.swift)          |
+| 云食册 | `cook`     | —                                                                                                                                                                                                                      |
+| 云生   | `life`     | —                                                                                                                                                                                                                      |
 
 iOS 有 `appStoreID` 时优先通过 StoreKit 展示产品页，缺少 ID 或加载失败时调用宿主的网页回调。macOS 直接调用网页回调。显式传入 `items:` 会跳过远程目录，仍按当前应用 ID 过滤。需要跟随统一推荐时省略该参数。
 
@@ -65,12 +65,12 @@ iOS 有 `appStoreID` 时优先通过 StoreKit 展示产品页，缺少 ID 或加
 
 ### 更新何时生效
 
-| 改动 | 生效方式 |
-| --- | --- |
-| 推荐名单、排序、文案、跳转地址 | 已接入的客户端在目录缓存到期后再次打开页面时更新。目录缓存 1 小时 |
-| 更换图标 | 图片按 URL 缓存 24 小时。使用新 URL 可在下次目录刷新时拉取新图 |
-| 新增首次离线可用的图标 | 在 [Resources](../../packages/apple-support/Sources/YunleSupportUI/Resources) 添加 `product-<id>.png`，随宿主下次升级 SDK 发布 |
-| 组件交互、布局或不兼容的协议变更 | 先发布兼容的 SDK 并升级宿主，保留旧客户端可读的目录 |
+| 改动                             | 生效方式                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 推荐名单、排序、文案、跳转地址   | 已接入的客户端在目录缓存到期后再次打开页面时更新。目录缓存 1 小时                                                              |
+| 更换图标                         | 图片按 URL 缓存 24 小时。使用新 URL 可在下次目录刷新时拉取新图                                                                 |
+| 新增首次离线可用的图标           | 在 [Resources](../../packages/apple-support/Sources/YunleSupportUI/Resources) 添加 `product-<id>.png`，随宿主下次升级 SDK 发布 |
+| 组件交互、布局或不兼容的协议变更 | 先发布兼容的 SDK 并升级宿主，保留旧客户端可读的目录                                                                            |
 
 网络异常或目录校验失败时保留上次有效缓存。首次离线或缓存被清理时使用安装包内的目录和图标。若显示内容未更新，先检查是否传入了 `items:`、目录版本和缓存时间，再排查设备能否访问 GitHub Raw 及图标地址。
 
