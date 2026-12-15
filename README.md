@@ -21,7 +21,10 @@ pnpm add @yunlefun/support-client@^0.4.0
 
 SDK 发布使用 GitHub Actions 和 npm Trusted Publishing（OIDC），见[发布指南](.github/workflows/RELEASING.md)。Support 主服务与业务数据继续由私有仓库管理。
 
-Apple 客户端文档见 [推荐作品接入与目录维护](docs/guide/apple-recommendations.md) 和 [原生支持中心接入](docs/guide/native-support.md)。
+SDK 在线文档见 [docs.yunle.fun/sdk](https://docs.yunle.fun/sdk/)：
+
+- 推荐作品接入与目录维护：[在线文档](https://docs.yunle.fun/sdk/support/recommendations) · [源文件](docs/guide/apple-recommendations.md)
+- 原生支持中心接入：[在线文档](https://docs.yunle.fun/sdk/support/native-support) · [源文件](docs/guide/native-support.md)
 
 CLI 用户文档见 [`packages/ylf/README.md`](packages/ylf/README.md)，Pages 完整指南见 <https://wiki.yunle.fun/technical/frontend/cloud-storage/pages-hosting>。
 

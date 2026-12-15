@@ -8,7 +8,7 @@
 
 在「关于」页使用 `SupportAppsSection(currentProductID:openWebsite:)`，按远程目录排序并排除当前应用。云乐坊传 `yunlefun`，云待办传 `todo`。
 
-- [接入与维护指南](../../docs/guide/apple-recommendations.md) 包含 XcodeGen 配置、SwiftUI 示例、应用 ID、缓存和验收说明。
+- [接入与维护指南](https://docs.yunle.fun/sdk/support/recommendations)（[源文件](../../docs/guide/apple-recommendations.md)）包含 XcodeGen 配置、SwiftUI 示例、应用 ID、缓存和验收说明。
 - [编辑推荐目录](Sources/YunleSupportUI/Resources/recommendations.json) · [查看线上 JSON](https://raw.githubusercontent.com/YunLeFun/ylf/main/packages/apple-support/Sources/YunleSupportUI/Resources/recommendations.json)
 
 ## 接入
@@ -45,7 +45,7 @@ import YunleSupportUI
 }
 ```
 
-默认直达 `/contact`，自动带入 Bundle 版本与构建号，供用户检查后提交。可指定 `destination: .help`、`.tickets` 或 `.roadmap`。产品标识使用稳定的小写 slug，需先在 Support 的 `apps/web/shared/support-products.ts` 登记产品；新增 iOS App 不需要修改 SDK 的产品枚举。完整接入说明见 [原生支持接入](../../docs/guide/native-support.md)。
+默认直达 `/contact`，自动带入 Bundle 版本与构建号，供用户检查后提交。可指定 `destination: .help`、`.tickets` 或 `.roadmap`。产品标识使用稳定的小写 slug，需先在 Support 的 `apps/web/shared/support-products.ts` 登记产品；新增 iOS App 不需要修改 SDK 的产品枚举。完整接入说明见 [原生支持接入](https://docs.yunle.fun/sdk/support/native-support)（[源文件](../../docs/guide/native-support.md)）。
 
 容器统一提供完成/返回/重新载入、加载与失败状态、外链打开和未发送草稿的关闭提示。每次呈现使用隔离的内存 WebKit 数据存储，关闭不保证恢复网页会话；网页草稿只在当前会话内恢复，不保存联系方式，不承诺跨 App 或重启后的历史。
 
