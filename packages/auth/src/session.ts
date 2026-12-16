@@ -462,16 +462,25 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
     if (silentOptions.force !== true) {
       if (autoLogin !== 'hint')
         return null
-      const cookieString = options.readCookie
-        ? options.readCookie()
-        : (globalThis.document?.cookie ?? '')
-      if (!hasAuthHintCookie(cookieString, authHintCookieName))
+      try {
+        const cookieString = options.readCookie
+          ? options.readCookie()
+          : (globalThis.document?.cookie ?? '')
+        if (!hasAuthHintCookie(cookieString, authHintCookieName))
+          return null
+      }
+      catch {
         return null
+      }
       if (readAttemptFlag())
         return null
     }
 
     writeAttemptFlag('attempted')
+    // Without durable loop prevention a silent callback can immediately
+    // send a restricted browser back to the issuer.
+    if (silentOptions.force !== true && readAttemptFlag() !== 'attempted')
+      return null
     return login({
       prompt: 'none',
       returnTo: silentOptions.returnTo,

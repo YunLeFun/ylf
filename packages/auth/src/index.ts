@@ -28,6 +28,9 @@ export type {
   StartAuthLogoutOptions,
   VerifiedUserInfo,
 } from './client'
+export { createHostLogin } from './host'
+export type { HostLoginOptions, HostLoginResult } from './host'
+export { matchesWebsiteAccount, receiveWebsiteLogin, startWebsiteLogin } from './host-pkce'
 export {
   buildAuthorizationUrl,
   buildLogoutUrl,

@@ -230,6 +230,24 @@ describe('browser auth session client', () => {
     expect(parsedLogout.searchParams.get('post_logout_redirect_uri')).toBe('https://www.yunle.fun/login')
   })
 
+  it('skips automatic redirects when cookies or the attempt marker are inaccessible', async () => {
+    const blocked = () => {
+      throw new Error('storage unavailable')
+    }
+    for (const readCookie of [blocked, () => 'ylf_auth_hint=1']) {
+      const client = createBrowserAuthClient({
+        clientId: 'example-web',
+        redirectUri: 'https://example.test/auth/callback',
+        autoLogin: 'hint',
+        autoLoginAttemptStorage: { getItem: blocked, setItem: blocked, removeItem: blocked },
+        transactionStorage: createMemoryStorage(),
+        readCookie,
+        navigate: blocked,
+      })
+      await expect(client.trySilentLogin()).resolves.toBeNull()
+    }
+  })
+
   it('supports hint-gated trySilentLogin, prevents repeat/logout/callback loops, and handles silent error callback', async () => {
     const storage = createMemoryStorage()
     const txStorage = createMemoryStorage()

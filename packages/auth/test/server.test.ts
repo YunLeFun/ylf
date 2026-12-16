@@ -265,7 +265,7 @@ describe('internal account status & membership authority clients', () => {
           contract: YLF_MEMBERSHIP_AUTHORITY_CONTRACT,
           uid: body.uid,
           nonce: canonicalMode === 'bad_nonce' ? '0'.repeat(64) : body.nonce,
-          tenant: 'yunlefun-8g7ybcxc7345c490',
+          tenant: 'yunlefun-prod',
           authority: 'native',
         }
         if (canonicalMode === 'null')
@@ -336,7 +336,7 @@ describe('internal account status & membership authority clients', () => {
           contract: YLF_STORAGE_MEMBERSHIP_CONTRACT,
           uid: body.uid,
           nonce: body.nonce,
-          tenant: 'yunlefun-8g7ybcxc7345c490',
+          tenant: 'yunlefun-prod',
           authority: 'native',
           membership: { expireAt: nowMs + 5000, level: 2 },
         }), { status: 200 })

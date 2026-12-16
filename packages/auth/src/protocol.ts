@@ -406,7 +406,7 @@ export function sanitizeReturnPath(
   try {
     const base = new URL('https://yunle.invalid')
     const parsed = new URL(raw, base)
-    if (parsed.origin !== base.origin)
+    if (parsed.origin !== base.origin || parsed.pathname.startsWith('//'))
       return fallback
 
     const normalizedPath = normalizePathOnly(parsed.pathname)

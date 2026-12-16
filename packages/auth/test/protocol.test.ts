@@ -194,6 +194,7 @@ describe('auth protocol', () => {
     expect(sanitizeReturnPath('/history?tab=fav#top', { blockedPaths: ['/auth/callback'] })).toBe('/history?tab=fav#top')
     expect(sanitizeReturnPath('/auth/callback/?code=1', { blockedPaths: ['/auth/callback'] })).toBe('/')
     expect(sanitizeReturnPath('//evil.example/a')).toBe('/')
+    expect(sanitizeReturnPath('/a/%2e%2e//other.example')).toBe('/')
     expect(sanitizeReturnPath('https://evil.example/a')).toBe('/')
     expect(sanitizeReturnPath(undefined, { fallback: '/home' })).toBe('/home')
 

@@ -9,7 +9,39 @@
 | `@yunlefun/auth/protocol` | 纯 URL 构造（授权 / 登出）、PKCE S256、`prompt=none` / `ylf_auth_hint` Cookie 检测、安全回跳 `sanitizeReturnPath`、JWT `exp` 解码、占位邮箱判断  | 否          |
 | `@yunlefun/auth/client`   | 浏览器单次 PKCE 登录 `startAuthLogin`、回调消费/换 token、刷新、登出与 `fetchUserInfo`                                                           | 否          |
 | `@yunlefun/auth/session`  | 框架无关浏览器会话管理器 `createBrowserAuthClient`（自动提前续期、并发折叠、`autoLogin: 'hint'` 静默探测、`401` 清态、支持纯 SPA 与 Cookie BFF） | 否          |
+| `@yunlefun/auth/host`     | 原生宿主授权、并发请求合并、站点会话复核                                                                                                         | 否          |
 | `@yunlefun/auth/server`   | Edge / Node 服务端 EdDSA (`at+jwt`) JWKS 验签与 `fetchUserInfo`                                                                                  | 是          |
+
+## WebView 中的站点登录
+
+对已有服务端会话的站点，先检查站点登录状态。需要登录时每个页面创建一个客户端。原生授权成功后，
+客户端调用站点提供的 `verifySession` 复核 HttpOnly Cookie 对应的服务端会话。不要只检查本地缓存或信任桥接返回值。
+
+```ts
+import { createHostLogin } from '@yunlefun/auth/host'
+
+const host = createHostLogin({
+  isCurrent: () => !disposed,
+  verifySession: async () => {
+    await session.fetch()
+    return session.loggedIn.value
+  },
+})
+const result = await host.login()
+if (result === 'ok')
+  resumePage()
+else if (result === 'unsupported')
+  await startBrowserLogin()
+```
+
+`disposed` 由页面生命周期维护。仅在 `unsupported` 时允许自动转入普通网页登录。
+取消、账号不符、权限拒绝或会话检查失败时保留当前页面，让用户主动重试。
+`isAvailable()` 仅用于决定是否展示按钮。身份和权限始终由站点服务端核验。
+`trySilentLogin()` 属于浏览器 OIDC 流程，需要当前浏览器内有可复用的登录状态。
+
+首次发布包含 `/host` 的版本前，Admin 与 Support 使用同源生成的 TypeScript 快照。
+在相邻的仓库目录中，从 ylf 根目录运行 `node packages/auth/scripts/sync-host.mjs --check` 校验，
+用 `--write` 更新。两个站点升级至已发布版本后移除快照和同步脚本，改用上述包导入。
 
 ## 1. 纯 SPA 接入（`@yunlefun/auth/session`）
 
@@ -139,6 +171,25 @@ const membershipAuthority = createMembershipAuthorityClient({
   cacheTtlMs: 120_000,
 })
 ```
+
+### 服务端按会话续期
+
+每个已验证的应用会话单独创建一个实例，保存在服务端进程内。应用负责会话校验、绝对有效期和缓存容量。多进程环境需要由应用协调令牌轮换。
+
+```ts
+import { createServerTokenGrant } from '@yunlefun/auth/server'
+
+// tokens 来自 exchangeAuthCode
+const grant = createServerTokenGrant(tokens, { clientId, resource })
+
+// 请求时先校验应用会话，再读取该会话的令牌
+const accessToken = await grant.getAccessToken()
+
+// 登出或淘汰会话时调用，忽略尚未返回的续期结果
+grant.clear()
+```
+
+默认提前 60 秒续期，同一实例合并并发请求。返回 `null` 表示无可用令牌。遇到 `invalid_grant` 会清空令牌并抛出错误，调用方应撤销对应会话。遇到 429 或 5xx 时仅可复用仍有效的旧令牌。不要记录令牌或将刷新令牌传给浏览器。
 
 ## 与 `@yunlefun/sso` 的关系
 

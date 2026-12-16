@@ -27,6 +27,8 @@ import {
   readTokenInput,
 } from './userinfo'
 
+export { createServerTokenGrant } from './grant'
+export type { ServerTokenGrant, ServerTokenGrantOptions } from './grant'
 export {
   createAccountStatusClient,
   createMembershipAuthorityClient,
