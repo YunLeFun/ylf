@@ -1,8 +1,33 @@
-# YunleSupportUI
+# Apple 应用支持
 
 云乐坊应用系列的共享 SwiftUI 支持界面。最低支持 iOS 16 / macOS 13，以根目录 `Package.swift` 作为远程 Swift Package 入口。
 
-模块提供菜单、TestFlight 指引和 iOS App 内网页容器。表单、工单和帮助由支持网站统一维护；宿主继续管理原生账号、授权与诊断日志，不依赖安装云乐坊 App。
+同一 Swift Package 提供三个可单独链接的产品。已有 YunleSupportUI 菜单、TestFlight 指引和网页容器无需改动。新应用可直接链接 YunleFeedback，自动引入 YunleDiagnostics。只采集诊断时链接 YunleDiagnostics 即可。旧本地副本与同名 SwiftPM 模块不能同时加入同一目标。
+
+## 原生访客反馈
+
+在 Xcode 添加该仓库的 Swift Package，选择含对应模块的修订。先在 Support 完成产品登记。将下面的入口放进已有 NavigationStack 的设置表单。
+
+```swift
+import SwiftUI
+import YunleFeedback
+
+struct FeedbackEntry: View {
+    var body: some View {
+        if let config = YunleSupport.configure(product: "life", appName: "云生") {
+            NavigationLink("意见反馈") { YunleFeedbackView(config) }
+        }
+    }
+}
+```
+
+配置是不可变值，只验证格式。表单默认以访客身份提交，不读取宿主账号、截图或日志。宿主在切换账号时用 `.id(sessionScope)` 重置页面，访客自行保存私密工单链接。登录态、截图及自定义提交流程使用 SupportFeedbackClient，永远不要向 Support 传入宿主访问令牌。
+
+需要可选诊断时向 YunleFeedbackView 传入 capture 闭包，只在用户勾选时生成 FeedbackDiagnostics 快照。固定事件白名单，时间戳用毫秒。网络层按可信主机创建 FeedbackFailures，收到响应时调用 record(_:scope:)。会话隔离标识只留在本地。提交与诊断补传独立重试。
+
+iOS 主应用还可在服务端已登记异常上报、配置采样并完成隐私说明后，从主线程调用 config.startIncidents() 并在设置 Form 中加入 IncidentConsentSection()。首次启用由用户决定，不在扩展中启动。supportsIncidentReporting 仅反映客户端内置的产品列表。
+
+## YunleSupportUI
 
 ## 设置图标
 

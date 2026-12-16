@@ -5,12 +5,21 @@ let package = Package(
     name: "YunleApple",
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [
+        .library(name: "YunleDiagnostics", targets: ["YunleDiagnostics"]),
+        .library(name: "YunleFeedback", targets: ["YunleFeedback"]),
         .library(name: "YunleSupportUI", targets: ["YunleSupportUI"]),
         .library(name: "YunleAuth", targets: ["YunleAuth"]),
         .library(name: "YunleAuthBrowser", targets: ["YunleAuthBrowser"]),
         .library(name: "YunleAccountUI", targets: ["YunleAccountUI"]),
     ],
     targets: [
+        .target(name: "YunleDiagnostics", path: "packages/apple-support/Sources/YunleDiagnostics"),
+        .target(name: "YunleFeedback", dependencies: ["YunleDiagnostics"],
+                path: "packages/apple-support/Sources/YunleFeedback"),
+        .testTarget(name: "YunleDiagnosticsTests", dependencies: ["YunleDiagnostics"],
+                    path: "packages/apple-support/Tests/YunleDiagnosticsTests"),
+        .testTarget(name: "YunleFeedbackTests", dependencies: ["YunleFeedback"],
+                    path: "packages/apple-support/Tests/YunleFeedbackTests"),
         .target(
             name: "YunleSupportUI",
             path: "packages/apple-support/Sources/YunleSupportUI",

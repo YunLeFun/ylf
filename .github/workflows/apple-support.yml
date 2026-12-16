@@ -21,3 +21,5 @@ jobs:
         run: |
           trap 'rm -rf "$RUNNER_TEMP/apple-support"' EXIT
           xcodebuild -scheme YunleSupportUI -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/apple-support" CODE_SIGNING_ALLOWED=NO build
+      - name: Compile native feedback and diagnostics on iOS
+        run: swift build --target YunleFeedback --triple arm64-apple-ios16.0 --sdk "$(xcrun --sdk iphoneos --show-sdk-path)" --scratch-path "$RUNNER_TEMP/feedback-build"
