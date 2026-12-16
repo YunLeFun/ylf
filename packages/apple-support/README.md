@@ -4,6 +4,12 @@
 
 模块提供菜单、TestFlight 指引和 iOS App 内网页容器。表单、工单和帮助由支持网站统一维护；宿主继续管理原生账号、授权与诊断日志，不依赖安装云乐坊 App。
 
+## 设置图标
+
+设置行使用 `SettingsRowLabel("设置", systemImage: "gearshape", color: .gray)`。自定义布局使用 `SettingsIconBadge(systemImage:color:)`，大型快捷入口传入 `style: .shortcut`。保留原有 `systemName:`、`symbol:` 和 `image:` 入口。品牌、应用封面和头像继续使用独立素材。
+
+默认底板为 29 pt，快捷入口为 48 pt。SF Symbols 等比居中，长边限制为底板的 20/29。尺寸随正文字号缩放，辅助字号下共享设置行省略装饰图标。宿主不再设置字形字号、留白、圆角和渐变。新增特殊比例的符号时补充 `SettingsIconTests` 样本，在 iOS 模拟器上验证深浅色、默认和 XXXL 字号的实际字形边界。
+
 ## 推荐作品目录
 
 在「关于」页使用 `SupportAppsSection(currentProductID:openWebsite:)`，按远程目录排序并排除当前应用。云乐坊传 `yunlefun`，云待办传 `todo`。

@@ -4,41 +4,79 @@ import SwiftUI
 public struct SettingsIconBadge: View {
     public enum Metrics {
         public static let containerSize: CGFloat = 29
-        public static let glyphBoxSize: CGFloat = 17
-        public static let cornerRadius: CGFloat = 7
+        public static let glyphBoxSize: CGFloat = 20
+        public static let cornerRadius: CGFloat = 7.5
+        public static let shortcutSize: CGFloat = 48
+    }
+
+    public enum Style {
+        case row, shortcut
     }
 
     private let image: Image
     private let color: Color
+    @ScaledMetric private var size: CGFloat
+    @Environment(\.isEnabled) private var isEnabled
 
     public init(systemName: String, color: Color) {
-        self.init(image: Image(systemName: systemName), color: color)
+        self.init(systemImage: systemName, color: color)
     }
 
     public init(systemImage: String, color: Color) {
-        self.init(image: Image(systemName: systemImage), color: color)
+        self.init(systemImage: systemImage, color: color, style: .row)
+    }
+
+    public init(systemImage: String, color: Color, style: Style) {
+        self.init(image: Image(systemName: systemImage), color: color, style: style)
     }
 
     public init(image: Image, color: Color) {
+        self.init(image: image, color: color, style: .row)
+    }
+
+    public init(image: Image, color: Color, style: Style) {
         self.image = image
         self.color = color
+        let side = style == .row ? Metrics.containerSize : Metrics.shortcutSize
+        _size = ScaledMetric(wrappedValue: side, relativeTo: .body)
     }
 
     public var body: some View {
-        image
-            .resizable()
-            .scaledToFit()
-            .fontWeight(.semibold)
-            .foregroundStyle(.white)
-            .frame(width: Metrics.glyphBoxSize, height: Metrics.glyphBoxSize)
-            .frame(width: Metrics.containerSize, height: Metrics.containerSize)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous))
+        let tile = RoundedRectangle(cornerRadius: size * Metrics.cornerRadius / Metrics.containerSize, style: .continuous)
+        let glyphSize = size * Metrics.glyphBoxSize / Metrics.containerSize
+        tile.fill(color)
+            .overlay {
+                tile.fill(LinearGradient(
+                    stops: [.init(color: .white.opacity(0.28), location: 0),
+                            .init(color: .clear, location: 0.7)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+            }
+            .overlay {
+                tile.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.35), .clear, .white.opacity(0.14)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 0.5 * size / Metrics.containerSize
+                )
+            }
+            .overlay {
+                image
+                    .resizable()
+                    .scaledToFit()
+                    .symbolRenderingMode(.monochrome)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.white)
+                    .frame(width: glyphSize, height: glyphSize)
+            }
+            .frame(width: size, height: size)
+            .opacity(isEnabled ? 1 : 0.4)
             .accessibilityHidden(true)
     }
 }
 
 /// Top-level Settings row combining a `SettingsIconBadge`, title, and optional subtitle with Dynamic Type support.
 public struct SettingsRowLabel: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let title: String
     private let image: Image
     private let color: Color
@@ -61,7 +99,9 @@ public struct SettingsRowLabel: View {
 
     public var body: some View {
         SettingsRowContent(title: title, subtitle: subtitle) {
-            SettingsIconBadge(image: image, color: color)
+            if !dynamicTypeSize.isAccessibilitySize {
+                SettingsIconBadge(image: image, color: color)
+            }
         }
     }
 }

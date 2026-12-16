@@ -4,8 +4,9 @@ import XCTest
 final class SupportSettingsComponentsTests: XCTestCase {
     func testSettingsIconBadgeMetricsFollowSharedSpec() {
         XCTAssertEqual(SettingsIconBadge.Metrics.containerSize, 29)
-        XCTAssertEqual(SettingsIconBadge.Metrics.glyphBoxSize, 17)
-        XCTAssertEqual(SettingsIconBadge.Metrics.cornerRadius, 7)
+        XCTAssertEqual(SettingsIconBadge.Metrics.glyphBoxSize, 20)
+        XCTAssertEqual(SettingsIconBadge.Metrics.cornerRadius, 7.5)
+        XCTAssertEqual(SettingsIconBadge.Metrics.shortcutSize, 48)
     }
 
     func testAppFilingDefaultQueryURLPointsToMIIT() {
