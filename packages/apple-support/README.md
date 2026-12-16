@@ -23,7 +23,7 @@ struct FeedbackEntry: View {
 
 配置是不可变值，只验证格式。表单默认以访客身份提交，不读取宿主账号、截图或日志。宿主在切换账号时用 `.id(sessionScope)` 重置页面，访客自行保存私密工单链接。登录态、截图及自定义提交流程使用 SupportFeedbackClient，永远不要向 Support 传入宿主访问令牌。
 
-需要可选诊断时向 YunleFeedbackView 传入 capture 闭包，只在用户勾选时生成 FeedbackDiagnostics 快照。固定事件白名单，时间戳用毫秒。网络层按可信主机创建 FeedbackFailures，收到响应时调用 record(_:scope:)。会话隔离标识只留在本地。提交与诊断补传独立重试。
+需要可选诊断时向 YunleFeedbackView 传入 capture 闭包，只在用户勾选时生成 FeedbackDiagnostics 快照。固定事件白名单，时间戳用毫秒。网络层按可信主机创建 FeedbackFailures，收到响应时调用 `record(_:scope:)`。会话隔离标识只留在本地。提交与诊断补传独立重试。
 
 iOS 主应用还可在服务端已登记异常上报、配置采样并完成隐私说明后，从主线程调用 config.startIncidents() 并在设置 Form 中加入 IncidentConsentSection()。首次启用由用户决定，不在扩展中启动。supportsIncidentReporting 仅反映客户端内置的产品列表。
 
