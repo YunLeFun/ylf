@@ -1,3 +1,5 @@
+export { matchesWebsiteAccount, receiveWebsiteLogin, startWebsiteLogin } from './host-pkce'
+
 /** Native login supplies a site cookie. Only a fresh server session check proves success. */
 export interface HostLoginOptions {
   verifySession: () => Promise<boolean>

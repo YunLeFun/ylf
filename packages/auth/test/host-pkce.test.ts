@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { consumeAuthCallback } from '../src/client'
-import { matchesWebsiteAccount, receiveWebsiteLogin, startWebsiteLogin } from '../src/host-pkce'
+import { matchesWebsiteAccount, receiveWebsiteLogin, startWebsiteLogin } from '../src/host'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -59,4 +59,14 @@ it('does not redirect on native cancellation and rejects other accounts', async 
   const binding = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
   expect(await matchesWebsiteAccount(binding, 'code', 'alice')).toBe(true)
   expect(await matchesWebsiteAccount(binding, 'code', 'bob')).toBe(false)
+})
+
+it('keeps mismatched site and client registrations out of the native bridge', async () => {
+  const { config } = setup('drive')
+  const invoke = vi.fn()
+  const navigate = vi.fn()
+  vi.stubGlobal('ylf', { canIUse: async () => true, invoke })
+  await startWebsiteLogin({ ...config, clientId: 'cms-web', navigate })
+  expect(invoke).not.toHaveBeenCalled()
+  expect(navigate).toHaveBeenCalledOnce()
 })

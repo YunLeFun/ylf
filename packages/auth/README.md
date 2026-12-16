@@ -39,9 +39,10 @@ else if (result === 'unsupported')
 `isAvailable()` 仅用于决定是否展示按钮。身份和权限始终由站点服务端核验。
 `trySilentLogin()` 属于浏览器 OIDC 流程，需要当前浏览器内有可复用的登录状态。
 
-首次发布包含 `/host` 的版本前，Admin 与 Support 使用同源生成的 TypeScript 快照。
-在相邻的仓库目录中，从 ylf 根目录运行 `node packages/auth/scripts/sync-host.mjs --check` 校验，
-用 `--write` 更新。两个站点升级至已发布版本后移除快照和同步脚本，改用上述包导入。
+从 0.4.0 起，原生适配直接从 `@yunlefun/auth/host` 导入。Drive、CMS、Home 使用
+`startWebsiteLogin` 发起 PKCE，回调页在路由清理参数前调用一次 `receiveWebsiteLogin`。
+返回 `null` 表示已交回系统会话。其余结果先校验授权事务和签发方，换码后用
+`matchesWebsiteAccount` 核对账号，再保存会话。新增站点需同步登记客户端、受众、回调地址及宿主白名单。
 
 ## 1. 纯 SPA 接入（`@yunlefun/auth/session`）
 

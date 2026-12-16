@@ -13,9 +13,11 @@ interface PKCEHost {
 /** The requesting document keeps the verifier. A supported host owns the interaction until it settles. */
 export async function startWebsiteLogin(options: StartAuthLoginOptions): Promise<void> {
   const host = (globalThis as typeof globalThis & { ylf?: PKCEHost }).ylf
+  const site = typeof window === 'undefined' ? '' : window.location.hostname.split('.')[0]!
   const method = 'authorizeWebsitePKCE'
   if (!host?.invoke || !host.canIUse || options.prompt || options.issuer !== issuer
-    || !sites.has(options.clientId.replace(/-web$/, '')) || window.location.origin !== options.resource
+    || !sites.has(site) || options.clientId !== `${site}-web`
+    || options.resource !== `https://${site}.yunle.fun` || window.location.origin !== options.resource
     || options.redirectUri !== `${options.resource}/auth/callback` || !await host.canIUse(method)) {
     await startAuthLogin(options)
     return
