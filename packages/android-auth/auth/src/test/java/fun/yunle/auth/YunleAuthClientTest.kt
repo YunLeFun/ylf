@@ -163,6 +163,27 @@ class YunleAuthClientTest {
     }
 
     @Test
+    fun `refresh forbidden preserves subject and requires reauthorization`() = runBlocking {
+        val config = makeConfig()
+        val http = OAuthHttpClient(config) { url ->
+            FakeHttpURLConnection(url) { _, target, body ->
+                when {
+                    body.contains("grant_type=refresh_token") -> 403 to """{"error":"ADMISSION_INCONSISTENT"}"""
+                    target.endsWith("/oauth2/token") -> 200 to """{"access_token":"at","refresh_token":"rt","token_type":"Bearer","expires_in":300}"""
+                    else -> 200 to """{"sub":"uid-1"}"""
+                }
+            }
+        }
+        val client = YunleAuthClient(config, InMemoryAuthStorage(), http)
+        val req = client.beginSignIn()
+        client.completeCallback("fun.yunle.todo:/oauth/callback?code=c1&state=${req.state}&iss=https%3A%2F%2Fauth.yunle.fun%2Fapi%2Fauth").getOrThrow()
+        val result = runCatching { client.getAccessToken(forceRefresh = true) }
+        assertTrue(result.exceptionOrNull() is YunleAuthException.ReauthRequired)
+        assertEquals(AuthStatus.REAUTH_REQUIRED, client.snapshot.value.status)
+        assertEquals("uid-1", client.snapshot.value.uid)
+    }
+
+    @Test
     fun `single-flight refresh survives read-and-write failure and coroutine cancellation`() = runBlocking {
         var now = 1_700_000_000_000L
         val storage = InMemoryAuthStorage(nowMs = { now })

@@ -417,7 +417,7 @@ public actor YunleAuthClient {
             }
             if case .tokenRequestFailed(let status, let code, let message) = authError,
                allowReauthOnFailure,
-               status == 400 || status == 401 || code == "invalid_grant" || code == "unauthorized_client"
+               status == 400 || status == 401 || status == 403 || code == "invalid_grant" || code == "unauthorized_client"
             {
                 markReauthRequiredLocked(
                     errorMessage: message,

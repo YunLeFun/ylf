@@ -84,7 +84,7 @@ describe('browser auth session client', () => {
     expect(loopResult).toMatchObject({ ok: true, returnTo: '/' })
   })
 
-  it('deduplicates pre-expiry refresh, clears on 400/401, and keeps unexpired token on 503', async () => {
+  it.each([400, 401, 403])('deduplicates refresh, clears on %i, and keeps unexpired token on 503', async (status) => {
     let now = 1_700_000_000_000
     const storage = createMemoryStorage()
     const fetchMock = vi.fn<AuthFetch>()
@@ -135,8 +135,13 @@ describe('browser auth session client', () => {
     await expect(client.getAccessToken()).resolves.toBe('at-2')
     expect(client.getSession()?.accessToken).toBe('at-2')
 
-    // 401 on refresh -> clears session
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }))
+    now += 60_000
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'temporarily_unavailable' }), { status: 503 }))
+    await expect(client.getAccessToken()).resolves.toBeNull()
+    expect(client.getSession()?.refreshToken).toBe('rt-2')
+
+    const error = status === 403 ? 'ADMISSION_INCONSISTENT' : 'invalid_grant'
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ error }), { status }))
     await expect(client.getAccessToken()).resolves.toBeNull()
     expect(client.getSession()).toBeNull()
     expect(storage.getItem('ylf:auth:v1:session:ai-sfc-web')).toBeNull()

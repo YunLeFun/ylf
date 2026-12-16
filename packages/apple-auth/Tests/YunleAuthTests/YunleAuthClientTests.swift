@@ -244,6 +244,30 @@ final class YunleAuthClientTests: XCTestCase {
         XCTAssertNil(try storage.readSession(namespace: "official"))
     }
 
+    func testRefreshForbiddenPreservesSubjectAndRequiresReauthorization() async throws {
+        let mock = MockHttpTransport { request in
+            guard request.url?.path.hasSuffix("/oauth2/token") == true else {
+                return (200, jsonData(["sub": "uid-1"]))
+            }
+            if String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("grant_type=refresh_token") {
+                return (403, jsonData(["error": "ADMISSION_INCONSISTENT"]))
+            }
+            return (200, jsonData(["access_token": "at", "refresh_token": "rt", "token_type": "Bearer", "expires_in": 300]))
+        }
+        let client = YunleAuthClient(config: makeConfig(), storage: InMemoryAuthStorage(), transport: mock.transport())
+        let req = try await client.beginSignIn()
+        let url = try XCTUnwrap(URL(string: "fun.yunle.todo:/oauth/callback?code=c1&state=\(req.state)&iss=https%3A%2F%2Fauth.yunle.fun%2Fapi%2Fauth"))
+        _ = try await client.completeCallback(url: url).get()
+        do {
+            _ = try await client.getAccessToken(forceRefresh: true)
+            XCTFail("Refresh denial must invalidate the token")
+        } catch YunleAuthError.reauthRequired {
+            let snapshot = await client.currentSnapshot()
+            XCTAssertEqual(snapshot.status, .reauthRequired)
+            XCTAssertEqual(snapshot.uid, "uid-1")
+        }
+    }
+
     func testSingleFlightRefreshPreservesSessionIDAndRecoversFromTransientWriteFailure() async throws {
         let clock = MutableClock()
         let storage = InMemoryAuthStorage(nowMs: { clock.now() })

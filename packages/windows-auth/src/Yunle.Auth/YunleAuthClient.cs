@@ -381,7 +381,8 @@ public sealed class YunleAuthClient : IDisposable
                 _stateLock.Release();
             }
         }
-        catch (YunleAuthException ex) when (ex.Code == YunleAuthErrorCode.InvalidGrant)
+        catch (YunleAuthException ex) when (ex.Code == YunleAuthErrorCode.InvalidGrant
+            || ex is { Code: YunleAuthErrorCode.TokenRequestFailed, HttpStatus: 401 or 403 })
         {
             await _stateLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try

@@ -40,6 +40,31 @@ public sealed class YunleAuthClientTests
         }
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, AuthSessionStatus.ReauthRequired)]
+    [InlineData(HttpStatusCode.Unauthorized, AuthSessionStatus.ReauthRequired)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, AuthSessionStatus.Authenticated)]
+    public async Task RefreshDenialKeepsSubjectAndDistinguishesOutage(HttpStatusCode status, AuthSessionStatus expected)
+    {
+        var storage = new InMemoryAuthSessionStorage();
+        var config = CreateTestConfig();
+        await storage.SaveSessionAsync(new PersistedAuthSession(
+            Namespace: config.StorageNamespace, Issuer: config.IssuerUrl, ClientId: config.ClientId,
+            Resource: config.Resource, SessionId: "s1", Subject: "uid-1", RefreshToken: "test",
+            Profile: new AuthProfile("uid-1", "Tester", null, 1_700_000_000_000), UpdatedAtMs: 1_700_000_000_000));
+        using var http = new HttpClient(new StubHttpMessageHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(status) {
+                Content = new StringContent("""{"error":"ADMISSION_INCONSISTENT"}"""),
+            })));
+        using var client = new YunleAuthClient(config, storage, http);
+        await client.InitializeAsync();
+        var error = await Assert.ThrowsAsync<YunleAuthException>(() => client.GetValidAccessTokenAsync());
+        Assert.Equal("ADMISSION_INCONSISTENT", error.OAuthError);
+        Assert.Equal(expected, client.CurrentSnapshot.Status);
+        Assert.Equal("uid-1", client.CurrentSnapshot.Subject);
+        Assert.Equal(expected, (await client.InitializeAsync()).Status);
+    }
+
     [Fact]
     public async Task ConcurrentRefreshPersistsRotatedTokenBeforeReleasingWaiters()
     {
@@ -273,25 +298,19 @@ public sealed class YunleAuthClientTests
     {
         var nextStatus = HttpStatusCode.OK;
         var nextBody = """{"coin":88,"membership":{"isActive":true,"level":"pro","expireAt":1800000000000}}""";
-        var httpClient = new HttpClient(new StubHttpMessageHandler((request, _) =>
+        using var httpClient = new HttpClient(new StubHttpMessageHandler(request =>
         {
             Assert.Equal(HttpMethod.Get, request.Method);
             Assert.Equal("https://api.yunle.fun/v1/account/me", request.RequestUri?.ToString());
-            Assert.Equal("Bearer token-win", request.Headers.Authorization?.Parameter);
-            return new HttpResponseMessage(nextStatus)
+            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+            Assert.Equal("token-win", request.Headers.Authorization?.Parameter);
+            return Task.FromResult(new HttpResponseMessage(nextStatus)
             {
                 Content = new StringContent(nextBody, Encoding.UTF8, "application/json"),
-            };
+            });
         }));
 
-        var accountClient = new YunleAccountClient(
-            new YunleAuthConfig
-            {
-                ClientId = "todo-windows",
-                Redirect = new AuthRedirect.CustomScheme("fun.yunle.todo.windows", "/oauth/callback"),
-                Resource = "https://todo-api.yunle.fun",
-            },
-            httpClient: httpClient);
+        var accountClient = new YunleAccountClient(CreateTestConfig(), httpClient: httpClient);
 
         var member = await accountClient.FetchAccountSnapshotAsync("token-win");
         Assert.Equal(88, member.Coin);

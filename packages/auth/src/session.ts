@@ -15,8 +15,8 @@ import {
   startAuthLogin,
   startAuthLogout,
 } from './client'
+import { computeExpiresAt } from './expiry'
 import {
-  decodeJwtExpMs,
   hasAuthHintCookie,
   normalizePrompt,
   sanitizeReturnPath,
@@ -204,16 +204,6 @@ function normalizeRoutePathname(pathname: string): string {
   return pathname.replace(/\/+$/, '') || '/'
 }
 
-function computeExpiresAt(
-  tokens: Pick<AuthTokenResponse, 'accessToken' | 'expiresIn'>,
-  nowMs: number,
-  defaultExpiresInSeconds: number,
-): number {
-  if (typeof tokens.expiresIn === 'number' && Number.isFinite(tokens.expiresIn) && tokens.expiresIn > 0)
-    return nowMs + tokens.expiresIn * 1000
-  return decodeJwtExpMs(tokens.accessToken) ?? (nowMs + defaultExpiresInSeconds * 1000)
-}
-
 /**
  * Creates a framework-agnostic browser OIDC session client managing tokens,
  * pre-expiry refresh deduplication, returnTo sanitization, userinfo, and logout.
@@ -390,12 +380,15 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
       catch (err) {
         if (sessionEpoch !== startEpoch)
           return null
-        if (err instanceof AuthTokenError && (err.statusCode === 400 || err.statusCode === 401)) {
+        if (err instanceof AuthTokenError && (err.statusCode === 400 || err.statusCode === 401 || err.statusCode === 403)) {
           clearSession()
           return null
         }
         if (current && now() < current.expiresAt)
           return current.accessToken
+        // Retain the refresh credential across transient outages, never return an expired token.
+        if (current?.refreshToken && err instanceof AuthTokenError && (err.statusCode === 429 || err.statusCode >= 500))
+          return null
         clearSession()
         return null
       }
