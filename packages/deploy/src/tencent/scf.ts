@@ -1,6 +1,7 @@
 import type { TagInfo } from 'tencentcloud-sdk-nodejs/tencentcloud/services/tcr/v20190924/tcr_models'
-
 import type { TencentDeployConfig } from '../types'
+
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 import process from 'node:process'
@@ -10,8 +11,6 @@ import consola from 'consola'
 import { colors } from 'consola/utils'
 import { formatDate } from 'date-fns'
 import { execa } from 'execa'
-import fs from 'fs-extra'
-import gradient from 'gradient-string'
 import tencentcloud from 'tencentcloud-sdk-nodejs'
 
 import { clearSCFVersions } from '../../../tencent-cloud'
@@ -157,7 +156,7 @@ export async function waitDockerImageReady(options: {
 export async function deployTencentSCF(config: TencentDeployConfig) {
   const version = formatDate(new Date(), 'yyyyMMdd-HHmm')
 
-  console.log(gradient(['cyan', 'blue'])('🚀 部署腾讯云 SCF...'))
+  console.log(colors.cyan('🚀 部署腾讯云 SCF...'))
   console.log(`🔗 ${colors.underline('https://console.cloud.tencent.com/scf/list')}`)
   console.log()
 
@@ -174,7 +173,7 @@ export async function deployTencentSCF(config: TencentDeployConfig) {
 
   // 防呆校验
   const dockerfilePath = config.docker?.Dockerfile || path.resolve(process.cwd(), 'Dockerfile')
-  const isDockerfileExists = await fs.exists(dockerfilePath)
+  const isDockerfileExists = existsSync(dockerfilePath)
 
   if (!isDockerfileExists) {
     consola.error('请确保项目根目录存在 Dockerfile 文件')

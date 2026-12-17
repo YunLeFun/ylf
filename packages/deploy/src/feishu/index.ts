@@ -1,6 +1,5 @@
 import type * as lark from '@larksuiteoapi/node-sdk'
 import process from 'node:process'
-import axios from 'axios'
 
 import consola from 'consola'
 import { colors } from 'consola/utils'
@@ -25,7 +24,15 @@ export async function sendFeishuMessageByWebhook(options: SendFeishuMessageOptio
     return
   }
 
-  // TODO
-  await axios.post(webhookUrl, options.msg)
+  const response = await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(options.msg),
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000),
+  })
+  await response.body?.cancel()
+  if (!response.ok)
+    throw new Error(`飞书通知失败 HTTP ${response.status}`)
   consola.success('💬 消息推送成功')
 }

@@ -1,0 +1,45 @@
+{
+  "name": "@yunlefun/deploy-cnb",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Build and verify YunLeFun CNB candidate images",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YunLeFun/ylf.git",
+    "directory": "packages/deploy-cnb"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "deploy-cnb": "./bin/index.mjs"
+  },
+  "files": [
+    "bin/cnb-build.sh",
+    "bin/index.mjs",
+    "dist/index.d.mts",
+    "dist/index.d.ts",
+    "dist/index.mjs"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "unbuild",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/cnb.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "unbuild": "catalog:"
+  }
+}

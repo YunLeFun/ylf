@@ -11,5 +11,7 @@ export default defineBuildConfig({
   failOnWarn: false,
   rollup: {
     emitCJS: true,
+    // 飞书 SDK 仅在生成声明时使用，避免 CommonJS 插件把声明解析成 JS。
+    commonjs: { exclude: [/\.d\.ts$/] },
   },
 })
