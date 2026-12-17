@@ -39,6 +39,11 @@ records manual confirmation and cannot check billing. Use a dedicated private
 CNB repository with an initial README on main. Preparation replaces its contents
 with a snapshot after checking GitHub main, visibility and repository identity.
 
-Only services with a pinned string `repoId` and a `remote` callback can stage
-images and use `status`, `promote` or `rollback`. Never log the short-lived
-pull ticket. Switching requires `--confirm sha256:<full-image-id>`.
+Only services configured with a `remote` callback (such as `createDokployRemote`
+from `@yunlefun/deploy-dokploy`) can stage images and use `status`, `promote`,
+or `rollback`. During `prepare`, `remote('stage', ...)` receives `registry`,
+`repo`, `remoteImage`, `revision`, `snapshot`, `build`, `digest`, `imageId`, and
+the short-lived pull `ticket`. Running `status`, `promote`, or `rollback` does
+not require `repoId`, while `prepare` always validates a pinned `repoId` or
+`--repo-id`. Never log the short-lived pull ticket. Switching requires
+`--confirm sha256:<full-image-id>`.

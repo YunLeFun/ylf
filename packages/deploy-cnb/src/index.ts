@@ -11,7 +11,7 @@ import { api, check, digestPattern, git, registry } from './shared.ts'
 import { context, snapshot, verifyRepo } from './snapshot.ts'
 
 export { defineCnbConfig as defineConfig }
-export type { CnbConfig, CnbRemoteAction, CnbService } from './config.ts'
+export type { CnbConfig, CnbRemote, CnbRemoteAction, CnbService, CnbStagePayload, CnbSwitchPayload } from './config.ts'
 
 export async function runCnb(args: string[]) {
   const { positionals, values } = parseArgs({
@@ -62,7 +62,7 @@ export async function runCnb(args: string[]) {
     const result = api('registries', 'list-package-tags', '--slug', repo, '--type', 'docker', '--name', repo.split('/')[1], '--tag-name', `candidate-${rev}`)
     const digest = candidate(result.docker, rev, sha, sn)
     const verified = await pull(repo, id, dir, digest)
-    await service.remote?.('stage', { revision: rev, snapshot: sha, build: sn, digest, ...verified })
+    await service.remote?.('stage', { registry, repo, remoteImage: `${registry}/${repo}`, revision: rev, snapshot: sha, build: sn, digest, ...verified })
     console.log(`${registry}/${repo}@${digest}`)
   }
   finally {

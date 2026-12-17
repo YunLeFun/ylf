@@ -43,13 +43,20 @@ Support 主服务继续私有，SDK 的源码、测试、MIT 许可与发布元�
 > 完成一次 `npm publish --access public` 引导发布，再立即配置 Trusted Publisher；
 > 后续发布全部走 OIDC。工作流已带 `--access public`。
 
-## 发布 deploy-cnb
+## 发布 deploy-cnb 与 deploy-dokploy
 
-将 `@yunlefun/deploy-cnb` 的 Trusted Publisher 绑定到 `YunLeFun/ylf` 的
-`release.yml`，仅允许 publish，环境留空。确认配置后执行
-`gh workflow run release.yml --repo YunLeFun/ylf --ref main -f package=deploy-cnb`。
-工作流先运行离线测试、类型检查和无依赖验包。验包在临时 Git 仓库中使用真实
-CLI 和 ESM 配置执行 preview，不需要 CNB 登录或生产权限。
+将 `@yunlefun/deploy-cnb` 与 `@yunlefun/deploy-dokploy` 的 Trusted Publisher
+分别绑定到 `YunLeFun/ylf` 的 `release.yml`，仅允许 publish，环境留空。
+确认配置后可执行：
+
+```bash
+gh workflow run release.yml --repo YunLeFun/ylf --ref main -f package=deploy-cnb
+gh workflow run release.yml --repo YunLeFun/ylf --ref main -f package=deploy-dokploy
+```
+
+工作流先运行离线测试、类型检查和无依赖验包。`deploy-cnb` 验包在临时 Git
+仓库中使用真实 CLI 和 ESM 配置执行 preview；`deploy-dokploy` 验包核对打包
+清单与零依赖导入，两者都不需要 CNB 登录或生产权限。
 
 ## 发布一个包
 

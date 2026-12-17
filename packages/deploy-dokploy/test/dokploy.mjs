@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import process from 'node:process'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createDokployRemote, defineConfig } from '../src/index.ts'
+
+const cli = fileURLToPath(new URL('../bin/index.mjs', import.meta.url))
+const rev = 'a'.repeat(40)
+const digest = `sha256:${'b'.repeat(64)}`
+const imageId = `sha256:${'c'.repeat(64)}`
+
+function validService(overrides = {}) {
+  return {
+    composeId: 'compose-123',
+    appName: 'yunlefun-test-app',
+    composeServices: ['api'],
+    localRepo: 'yunlefun/test',
+    remoteRepo: 'docker.cnb.cool/yunlefun/test',
+    stateDir: '/etc/yunlefun/test/releases/dokploy',
+    lockName: 'test',
+    ...overrides,
+  }
+}
+
+test('validates Dokploy service configurations strictly', () => {
+  const valid = defineConfig({ services: { api: validService() } })
+  assert.equal(valid.services.api.composeId, 'compose-123')
+
+  const badOverrides = [
+    { composeServices: [] },
+    { composeServices: ['api', 'api'] },
+    { containers: { missing: { name: 'x' } } },
+    { stateDir: '/tmp/releases' },
+    { stateDir: '/etc/yunlefun/../escape' },
+    { lockName: 'bad lock' },
+    { syncTags: ['no-tag'] },
+    { drain: { dynamicFile: '/tmp/evil.yml', routerName: 'r', rule: 'Host(`a`)', probeUrl: 'https://a', capacityUrl: 'https://a', zeroFields: ['a'] } },
+    { smoke: { mode: 'exec', command: [] } },
+    { probes: [{ type: 'http', url: 'ftp://invalid' }] },
+  ]
+  for (const bad of badOverrides)
+    assert.throws(() => defineConfig({ services: { api: validService(bad) } }))
+})
+
+test('rejects invalid CLI invocations before loading dokploy.config.ts', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'dokploy-cli-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  for (const args of [
+    ['status'],
+    ['unknown', 'api'],
+    ['promote', 'api'],
+    ['rollback', 'api', '--confirm', 'short'],
+    ['status', 'api', '--confirm', digest],
+    ['status', 'api', '--digest', digest],
+    ['stage', 'api', '--digest', digest],
+  ]) {
+    const res = spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' })
+    assert.equal(res.status, 1)
+    assert.match(res.stderr, /deploy-dokploy|不支持|仅允许|完整|提供/)
+  }
+
+  for (const args of [['--help'], ['-h']]) {
+    const res = spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' })
+    assert.equal(res.status, 0)
+    assert.match(res.stdout, /deploy-dokploy promote\|rollback/)
+  }
+})
+
+test('invokes SSH over stdin with JSON payload without exposing tokens in argv', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'dokploy-ssh-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  const binDir = join(root, 'bin')
+  mkdirSync(binDir)
+  const captureArgs = join(root, 'ssh-args.txt')
+  const captureStdin = join(root, 'ssh-stdin.json')
+  writeFileSync(
+    join(binDir, 'ssh'),
+    `#!/bin/sh
+printf '%s\\n' "$@" > "${captureArgs}"
+cat > "${captureStdin}"
+`,
+    { mode: 0o700 },
+  )
+
+  const configPath = join(root, 'dokploy.config.ts')
+  writeFileSync(
+    configPath,
+    `export default {
+  host: 'test-prod',
+  services: {
+    api: {
+      composeId: 'compose-123',
+      appName: 'yunlefun-test-app',
+      composeServices: ['api', 'worker'],
+      localRepo: 'yunlefun/test',
+      remoteRepo: 'docker.cnb.cool/yunlefun/test',
+      stateDir: '/etc/yunlefun/test/releases/dokploy',
+      lockName: 'test',
+    },
+  },
+}
+`,
+  )
+
+  const env = {
+    ...process.env,
+    PATH: `${binDir}:/usr/bin:/bin`,
+    TEST_PULL_TOKEN: 'secret-token-value',
+  }
+
+  const stageRes = spawnSync(
+    process.execPath,
+    [
+      cli,
+      'stage',
+      'api',
+      '--digest',
+      digest,
+      '--image-id',
+      imageId,
+      '--revision',
+      rev,
+      '--registry-token-env',
+      'TEST_PULL_TOKEN',
+    ],
+    { cwd: root, env, encoding: 'utf8' },
+  )
+  assert.equal(stageRes.status, 0, stageRes.stderr)
+  const sshArgs = readFileSync(captureArgs, 'utf8')
+  assert.match(sshArgs, /test-prod/)
+  assert.doesNotMatch(sshArgs, /secret-token-value/)
+  const payload = JSON.parse(readFileSync(captureStdin, 'utf8'))
+  assert.equal(payload.action, 'stage')
+  assert.equal(payload.ticket, 'secret-token-value')
+  assert.equal(payload.config.composeId, 'compose-123')
+  assert.deepEqual(payload.config.composeServices, ['api', 'worker'])
+  assert.equal(typeof payload.source, 'string')
+  assert.match(payload.source, /def replace_service_images/)
+
+  const remote = createDokployRemote(validService({ hostRunnerPath: '/usr/local/libexec/yunlefun/dokploy-host.py' }))
+  const prevPath = process.env.PATH
+  process.env.PATH = env.PATH
+  t.after(() => {
+    process.env.PATH = prevPath
+  })
+  remote('status', {})
+  assert.match(readFileSync(captureArgs, 'utf8'), /sudo -n python3 \/usr\/local\/libexec\/yunlefun\/dokploy-host\.py/)
+  const runnerPayload = JSON.parse(readFileSync(captureStdin, 'utf8'))
+  assert.equal(runnerPayload.action, 'status')
+  assert.equal(runnerPayload.source, undefined)
+})

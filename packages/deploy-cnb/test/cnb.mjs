@@ -142,12 +142,28 @@ test('rejects unknown commands before loading any deployment config', (t) => {
   }
 })
 
-test('validates build inputs and pins the repository for host operations', () => {
+test('validates build inputs and allows remote without a pinned repoId', () => {
   const valid = { repo, dockerfile: 'Dockerfile', smoke: 'check.sh', inputs: ['src'] }
   const config = service => defineCnbConfig({ github: 'test', services: { server: service } })
   assert.equal(config(valid).services.server, valid)
-  for (const invalid of [{ inputs: [] }, { context: 'other.sh' }, { smoke: '../foreign' }, { repoId: Number(id) }, { remote() {} }])
+  const withRemote = { ...valid, remote() {} }
+  assert.equal(config(withRemote).services.server, withRemote)
+  for (const invalid of [{ inputs: [] }, { context: 'other.sh' }, { smoke: '../foreign' }, { repoId: Number(id) }, { remote: 'not-a-fn' }])
     assert.throws(() => config({ ...valid, ...invalid }))
+})
+
+test('remote status works without repoId while prepare still requires numeric repoId', (t) => {
+  const { root } = fixture(t)
+  writeFileSync(join(root, 'cnb.config.ts'), `export default { github: 'test', services: { server: {
+    repo: 'yunlefun/test', dockerfile: 'Dockerfile', smoke: 'check.sh', inputs: ['check.sh'],
+    remote(action, data) { console.log(JSON.stringify({ action, data })) }
+  } } }`)
+  const okStatus = spawnSync(process.execPath, [cli, 'status', 'server'], { cwd: root, encoding: 'utf8' })
+  assert.equal(okStatus.status, 0)
+  assert.match(okStatus.stdout, /"action":"status"/)
+  const badPrepare = spawnSync(process.execPath, [cli, 'prepare', 'server', '--free-only'], { cwd: root, encoding: 'utf8' })
+  assert.equal(badPrepare.status, 1)
+  assert.match(badPrepare.stderr, /CNB 私有仓库数字 ID/)
 })
 
 test('candidate-only services cannot switch traffic and remote failures propagate', (t) => {

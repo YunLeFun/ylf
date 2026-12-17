@@ -1,0 +1,45 @@
+{
+  "name": "@yunlefun/deploy-dokploy",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Stage, verify, promote, and roll back YunLeFun Dokploy services",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YunLeFun/ylf.git",
+    "directory": "packages/deploy-dokploy"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "deploy-dokploy": "./bin/index.mjs"
+  },
+  "files": [
+    "bin/dokploy-host.py",
+    "bin/index.mjs",
+    "dist/index.d.mts",
+    "dist/index.d.ts",
+    "dist/index.mjs"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "unbuild",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/dokploy.mjs && python3 -B -m unittest discover -s test -p 'test_*.py'"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "unbuild": "catalog:"
+  }
+}

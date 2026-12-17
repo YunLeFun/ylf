@@ -70,3 +70,6 @@ jobs:
 
       - name: Test deploy-cnb offline
         run: pnpm --filter @yunlefun/deploy-cnb test
+
+      - name: Test deploy-dokploy offline
+        run: pnpm --filter @yunlefun/deploy-dokploy test

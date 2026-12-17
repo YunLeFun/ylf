@@ -5,8 +5,38 @@ type Source = { inputs: string[], context?: never, contextParent?: never }
 
 export type CnbRemoteAction = 'stage' | 'status' | 'promote' | 'rollback'
 
-type Remote = (action: CnbRemoteAction, data: Record<string, unknown>) => void | Promise<void>
+/** Payload passed when staging a verified CNB candidate on a remote host. */
+export interface CnbStagePayload {
+  /** OCI registry hostname, e.g. `docker.cnb.cool`. */
+  registry: string
+  /** CNB repository slug, e.g. `yunlefun/main-api`. */
+  repo: string
+  /** Full registry repository reference without digest or tag. */
+  remoteImage: string
+  /** Source Git commit SHA-1 from the business repository. */
+  revision: string
+  /** Synced CNB snapshot Git commit SHA-1. */
+  snapshot: string
+  /** CNB build serial number. */
+  build: string
+  /** Verified linux/amd64 OCI manifest digest. */
+  digest: string
+  /** Verified OCI config digest from the manifest. */
+  imageId: string
+  /** Short-lived read-only registry pull token. */
+  ticket: string
+}
 
+/** Payload passed when running `status`, `promote`, or `rollback` on a remote host. */
+export interface CnbSwitchPayload {
+  /** Full target image ID required by `promote` and `rollback`. */
+  confirm?: string
+}
+
+/** Callback invoked by `deploy-cnb` to interact with a host deployment layer. */
+export type CnbRemote = (action: CnbRemoteAction, data: Record<string, unknown>) => void | Promise<void>
+
+/** Single service build and verification definition in `cnb.config.ts`. */
 export type CnbService = Source & {
   repo: string
   dockerfile: string
@@ -14,8 +44,11 @@ export type CnbService = Source & {
   event?: string
   legacyMarker?: string
   exampleSha256?: string
-} & ({ remote: Remote, repoId: string } | { remote?: never, repoId?: string })
+  repoId?: string
+  remote?: CnbRemote
+}
 
+/** Root configuration schema for `cnb.config.ts`. */
 export interface CnbConfig {
   github: string
   services: Record<string, CnbService>
@@ -23,12 +56,18 @@ export interface CnbConfig {
 
 const validPath = (path: string) => typeof path === 'string' && path.length > 0 && !path.startsWith('/') && !path.split('/').includes('..')
 
+/**
+ * Validate and return a typed `cnb.config.ts` configuration object.
+ *
+ * @param config - CNB configuration for a service repository
+ * @returns The validated configuration object
+ */
 export function defineCnbConfig<T extends CnbConfig>(config: T): T {
   check(/^[a-z0-9-]+$/.test(config?.github ?? '') && config.services && Object.keys(config.services).length, '缺少 GitHub 项目名或服务表')
   for (const [name, service] of Object.entries(config.services)) {
     check(/^[a-z0-9-]+$/.test(name) && /^yunlefun\/[a-z0-9-]+$/.test(service.repo), '非法服务名或 CNB 仓库')
     check(service.repoId === undefined || (typeof service.repoId === 'string' && /^\d+$/.test(service.repoId)), '仓库 ID 必须使用数字字符串')
-    check(service.remote === undefined || (typeof service.remote === 'function' && service.repoId), '主机操作需要固定仓库 ID')
+    check(service.remote === undefined || typeof service.remote === 'function', '主机操作回调必须为函数')
     check(service.legacyMarker === undefined || validPath(service.legacyMarker), '非法旧仓库标识路径')
     check(service.event === undefined || /^api_trigger_[a-z0-9_]+$/.test(service.event), '非法触发事件')
     check(validPath(service.dockerfile) && validPath(service.smoke), '缺少有效的 Dockerfile 或检查脚本')
