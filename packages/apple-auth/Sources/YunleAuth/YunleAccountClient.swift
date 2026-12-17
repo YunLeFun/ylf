@@ -1,5 +1,48 @@
 import Foundation
 
+public struct YunleUsagePeriod: Decodable, Equatable, Sendable {
+    public let kind: String
+    public let timeZone: String
+    public let startAt: Int64
+    public let endAt: Int64
+}
+
+public struct YunleUsagePoints: Decodable, Equatable, Sendable {
+    public let chargedMicroPoints: Int64
+    public let refundedMicroPoints: Int64
+    public let netChargedMicroPoints: Int64
+    public let transactionCount: Int64
+    public var formattedPoints: String { (Decimal(netChargedMicroPoints) / 1000).formatted(.number.precision(.fractionLength(0...3))) }
+}
+
+public struct YunleAccountUsageSummary: Decodable, Equatable, Sendable {
+    public let schemaVersion: Int64
+    public let uid: String
+    public let business: String
+    public let period: YunleUsagePeriod
+    public let aiPoints: YunleUsagePoints
+}
+
+public struct YunleUsageTransaction: Decodable, Equatable, Sendable {
+    public let id: String
+    public let type: String
+    public let appId: String
+    public let scope: String
+    public let taskId: String?
+    public let chargedMicroPoints: Int64
+    public let availableDelta: Int64
+    public let createdAt: Int64
+    public var formattedPoints: String { (Decimal(chargedMicroPoints.magnitude) / 1000).formatted(.number.precision(.fractionLength(0...3))) }
+}
+
+public struct YunleUsageTransactionPage: Decodable, Equatable, Sendable {
+    public let schemaVersion: Int64
+    public let uid: String
+    public let business: String
+    public let items: [YunleUsageTransaction]
+    public let nextCursor: String?
+}
+
 public struct YunleAccountBalances: Decodable, Equatable, Sendable {
     public let uid: String
     public let coin: Int64
@@ -170,6 +213,47 @@ public final class YunleAccountClient: Sendable {
 
     public func fetchAccountSnapshot(accessToken: String) async throws -> YunleAccountSnapshot {
         try await readAccount("me", accessToken: accessToken)
+    }
+
+    private func checkUsage(_ token: String, _ uid: String) throws {
+        try Task.checkCancellation()
+        guard platformAPIOrigin == Self.defaultPlatformAPIOrigin,
+              !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !uid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw YunleAccountDeletionError.invalidResponse
+        }
+    }
+
+    public func fetchUsageSummary(accessToken: String, expectedUID: String) async throws -> YunleAccountUsageSummary {
+        try checkUsage(accessToken, expectedUID)
+        let result: YunleAccountUsageSummary = try await readAccount("usage/summary", accessToken: accessToken)
+        try Task.checkCancellation()
+        let a = result.aiPoints
+        guard result.schemaVersion == 1, result.uid == expectedUID, ["todo", "all"].contains(result.business),
+              result.period.kind == "month", result.period.timeZone == "Asia/Shanghai",
+              result.period.startAt >= 0, result.period.endAt > result.period.startAt,
+              a.chargedMicroPoints >= 0, a.refundedMicroPoints >= 0, a.transactionCount >= 0,
+              a.netChargedMicroPoints == max(0, a.chargedMicroPoints - a.refundedMicroPoints)
+        else { throw YunleAccountDeletionError.invalidResponse }
+        return result
+    }
+
+    public func listUsageTransactions(accessToken: String, expectedUID: String, cursor: String? = nil, limit: Int = 20) async throws -> YunleUsageTransactionPage {
+        try checkUsage(accessToken, expectedUID)
+        guard (1...50).contains(limit) else { throw YunleAccountDeletionError.invalidResponse }
+        let suffix = cursor.map { "&cursor=" + ($0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") } ?? ""
+        let page: YunleUsageTransactionPage = try await readAccount("usage/transactions?limit=\(limit)\(suffix)", accessToken: accessToken)
+        try Task.checkCancellation()
+        guard page.schemaVersion == 1, page.uid == expectedUID, ["todo", "all"].contains(page.business),
+              page.items.count <= limit, Set(page.items.map(\.id)).count == page.items.count,
+              page.nextCursor.map({ !$0.isEmpty && $0 != cursor && !page.items.isEmpty }) ?? true,
+              page.items.allSatisfy({ item in
+                  !item.id.isEmpty && item.createdAt >= 0 &&
+                  (page.business != "todo" || ["todo", "todo-vision"].contains(item.appId)) &&
+                  (item.type == "settle" ? item.chargedMicroPoints > 0 :
+                    item.type == "refund" && item.availableDelta > 0 && item.chargedMicroPoints == -item.availableDelta)
+              }) else { throw YunleAccountDeletionError.invalidResponse }
+        return page
     }
 
     public func fetchBalances(accessToken: String, expectedUID: String) async throws -> YunleAccountBalances {

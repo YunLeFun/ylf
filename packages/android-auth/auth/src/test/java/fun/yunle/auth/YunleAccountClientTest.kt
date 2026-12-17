@@ -73,6 +73,19 @@ class YunleAccountClientTest {
     )
 
     @Test
+    fun `usage validates account and cursor`() = runBlocking {
+        val client = YunleAccountClient(makeConfig()) { url ->
+            AccountFakeHttpURLConnection(url) { _, target, _ ->
+                200 to if (target.endsWith("summary")) """{"uid":"u","schemaVersion":1,"business":"todo","period":{"kind":"month","timeZone":"Asia/Shanghai","startAt":1,"endAt":2},"aiPoints":{"chargedMicroPoints":30,"refundedMicroPoints":10,"netChargedMicroPoints":20,"transactionCount":2}}""" else """{"uid":"u","schemaVersion":1,"business":"todo","items":[{"id":"i","type":"refund","scope":"s","taskId":null,"appId":"todo","chargedMicroPoints":-10,"availableDelta":10,"createdAt":1}],"nextCursor":"next"}"""
+            }
+        }
+        assertEquals(20L, client.fetchUsageSummary("test", "u").aiPoints.netChargedMicroPoints)
+        assertEquals(-10L, client.listUsageTransactions("test", "u").items.first().chargedMicroPoints)
+        assertTrue(runCatching { client.listUsageTransactions("test", "u", "next") }.isFailure)
+        assertTrue(runCatching { client.fetchUsageSummary("test", "other") }.isFailure)
+    }
+
+    @Test
     fun `balances reject a different account`() = runBlocking {
         val client = YunleAccountClient(makeConfig()) { url ->
             AccountFakeHttpURLConnection(url) { _, target, _ ->

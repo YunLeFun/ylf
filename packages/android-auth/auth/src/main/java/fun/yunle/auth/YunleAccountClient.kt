@@ -7,6 +7,47 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class YunleUsagePeriod(
+    val kind: String,
+    val timeZone: String,
+    val startAt: Long,
+    val endAt: Long,
+)
+
+data class YunleUsagePoints(
+    val chargedMicroPoints: Long,
+    val refundedMicroPoints: Long,
+    val netChargedMicroPoints: Long,
+    val transactionCount: Long,
+)
+
+data class YunleAccountUsageSummary(
+    val schemaVersion: Long,
+    val uid: String,
+    val business: String,
+    val period: YunleUsagePeriod,
+    val aiPoints: YunleUsagePoints,
+)
+
+data class YunleUsageTransaction(
+    val id: String,
+    val type: String,
+    val appId: String,
+    val scope: String,
+    val taskId: String?,
+    val chargedMicroPoints: Long,
+    val availableDelta: Long,
+    val createdAt: Long,
+)
+
+data class YunleUsageTransactionPage(
+    val schemaVersion: Long,
+    val uid: String,
+    val business: String,
+    val items: List<YunleUsageTransaction>,
+    val nextCursor: String?,
+)
+
 data class YunleAccountBalances(val uid: String, val coin: Long, val availableMicroPoints: Long) {
     val formattedPoints: String get() = java.math.BigDecimal.valueOf(availableMicroPoints, 3).stripTrailingZeros().toPlainString()
     companion object {
@@ -28,6 +69,57 @@ class YunleAccountClient(
     }
 
     private val normalizedPlatformOrigin = platformApiOrigin.trim().trimEnd('/')
+
+    private fun JSONObject.integer(key: String): Long {
+        val value = get(key)
+        require(value is Long || value is Int)
+        return (value as Number).toLong()
+    }
+
+    private suspend fun usage(path: String, token: String, uid: String): JSONObject {
+        require(normalizedPlatformOrigin == DEFAULT_PLATFORM_API_ORIGIN && token.isNotBlank() && uid.isNotBlank())
+        val body = readAccount("usage/$path", token)
+        require(body.integer("schemaVersion") == 1L && body.get("uid") == uid && body.get("business") in setOf("todo", "all"))
+        return body
+    }
+
+    suspend fun fetchUsageSummary(accessToken: String, expectedUid: String): YunleAccountUsageSummary {
+        val body = usage("summary", accessToken, expectedUid)
+        val period = body.getJSONObject("period").run {
+            YunleUsagePeriod(getString("kind"), getString("timeZone"), integer("startAt"), integer("endAt"))
+        }
+        require(period.kind == "month" && period.timeZone == "Asia/Shanghai" && period.startAt >= 0 && period.endAt > period.startAt)
+        val points = body.getJSONObject("aiPoints").run {
+            YunleUsagePoints(integer("chargedMicroPoints"), integer("refundedMicroPoints"), integer("netChargedMicroPoints"), integer("transactionCount"))
+        }
+        with(points) {
+            require(chargedMicroPoints >= 0 && refundedMicroPoints >= 0 && transactionCount >= 0 &&
+                netChargedMicroPoints == maxOf(0L, chargedMicroPoints - refundedMicroPoints))
+        }
+        return YunleAccountUsageSummary(1, expectedUid, body.getString("business"), period, points)
+    }
+
+    suspend fun listUsageTransactions(accessToken: String, expectedUid: String, cursor: String? = null, limit: Int = 20): YunleUsageTransactionPage {
+        require(limit in 1..50)
+        val suffix = cursor?.let { "&cursor=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+        val body = usage("transactions?limit=$limit$suffix", accessToken, expectedUid)
+        val rows = body.getJSONArray("items")
+        require(rows.length() <= limit)
+        val business = body.getString("business")
+        val items = List(rows.length()) { index ->
+            with(rows.getJSONObject(index)) {
+                YunleUsageTransaction(get("id") as String, getString("type"), getString("appId"), getString("scope"),
+                    opt("taskId") as? String, integer("chargedMicroPoints"), integer("availableDelta"), integer("createdAt"))
+            }
+        }
+        require(items.distinctBy { it.id }.size == items.size && items.all {
+            it.id.isNotBlank() && it.createdAt >= 0 && (business != "todo" || it.appId in setOf("todo", "todo-vision")) &&
+                (if (it.type == "settle") it.chargedMicroPoints > 0 else it.type == "refund" && it.availableDelta > 0 && it.chargedMicroPoints == -it.availableDelta)
+        })
+        val next = body.get("nextCursor").takeUnless { it == JSONObject.NULL } as String?
+        require(next == null || (next.isNotBlank() && next != cursor && items.isNotEmpty()))
+        return YunleUsageTransactionPage(1, expectedUid, business, items, next)
+    }
 
     suspend fun fetchBalances(accessToken: String, expectedUid: String): YunleAccountBalances {
         val json = readAccount("balances", accessToken)

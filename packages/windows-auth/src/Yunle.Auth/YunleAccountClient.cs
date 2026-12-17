@@ -6,6 +6,52 @@ using System.Text.Json.Serialization;
 
 namespace Yunle.Auth;
 
+public sealed record YunleUsagePeriod
+{
+    [JsonPropertyName("kind")] public required string Kind { get; init; }
+    [JsonPropertyName("timeZone")] public required string TimeZone { get; init; }
+    [JsonPropertyName("startAt")] public required long StartAt { get; init; }
+    [JsonPropertyName("endAt")] public required long EndAt { get; init; }
+}
+
+public sealed record YunleUsagePoints
+{
+    [JsonPropertyName("chargedMicroPoints")] public required long ChargedMicroPoints { get; init; }
+    [JsonPropertyName("refundedMicroPoints")] public required long RefundedMicroPoints { get; init; }
+    [JsonPropertyName("netChargedMicroPoints")] public required long NetChargedMicroPoints { get; init; }
+    [JsonPropertyName("transactionCount")] public required long TransactionCount { get; init; }
+}
+
+public sealed record YunleAccountUsageSummary
+{
+    [JsonPropertyName("schemaVersion")] public required long SchemaVersion { get; init; }
+    [JsonPropertyName("uid")] public required string Uid { get; init; }
+    [JsonPropertyName("business")] public required string Business { get; init; }
+    [JsonPropertyName("period")] public required YunleUsagePeriod Period { get; init; }
+    [JsonPropertyName("aiPoints")] public required YunleUsagePoints AiPoints { get; init; }
+}
+
+public sealed record YunleUsageTransaction
+{
+    [JsonPropertyName("id")] public required string Id { get; init; }
+    [JsonPropertyName("type")] public required string Type { get; init; }
+    [JsonPropertyName("appId")] public required string AppId { get; init; }
+    [JsonPropertyName("scope")] public required string Scope { get; init; }
+    [JsonPropertyName("taskId")] public required string? TaskId { get; init; }
+    [JsonPropertyName("chargedMicroPoints")] public required long ChargedMicroPoints { get; init; }
+    [JsonPropertyName("availableDelta")] public required long AvailableDelta { get; init; }
+    [JsonPropertyName("createdAt")] public required long CreatedAt { get; init; }
+}
+
+public sealed record YunleUsageTransactionPage
+{
+    [JsonPropertyName("schemaVersion")] public required long SchemaVersion { get; init; }
+    [JsonPropertyName("uid")] public required string Uid { get; init; }
+    [JsonPropertyName("business")] public required string Business { get; init; }
+    [JsonPropertyName("items")] public required List<YunleUsageTransaction> Items { get; init; }
+    [JsonPropertyName("nextCursor")] public required string? NextCursor { get; init; }
+}
+
 public sealed record YunleAccountBalances
 {
     [JsonPropertyName("uid")] public required string Uid { get; init; }
@@ -252,6 +298,41 @@ public sealed class YunleAccountClient
 
     public Task<YunleAccountSnapshot> FetchAccountSnapshotAsync(string accessToken, CancellationToken cancellationToken = default)
         => ReadAccountAsync<YunleAccountSnapshot>("me", accessToken, cancellationToken);
+
+    private void CheckUsage(string token, string uid)
+    {
+        if (PlatformApiOrigin != DefaultPlatformApiOrigin || string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(uid))
+            throw new InvalidDataException("Invalid usage credentials or origin");
+    }
+
+    public async Task<YunleAccountUsageSummary> FetchUsageSummaryAsync(string accessToken, string expectedUid, CancellationToken cancellationToken = default)
+    {
+        CheckUsage(accessToken, expectedUid);
+        var result = await ReadAccountAsync<YunleAccountUsageSummary>("usage/summary", accessToken, cancellationToken).ConfigureAwait(false);
+        var a = result.AiPoints;
+        if (result.SchemaVersion != 1 || result.Uid != expectedUid || result.Business is not ("todo" or "all")
+            || result.Period is not { Kind: "month", TimeZone: "Asia/Shanghai", StartAt: >= 0 } || result.Period.EndAt <= result.Period.StartAt
+            || a is null || a.ChargedMicroPoints < 0 || a.RefundedMicroPoints < 0 || a.TransactionCount < 0
+            || a.NetChargedMicroPoints != Math.Max(0, a.ChargedMicroPoints - a.RefundedMicroPoints))
+            throw new InvalidDataException("Invalid usage summary");
+        return result;
+    }
+
+    public async Task<YunleUsageTransactionPage> ListUsageTransactionsAsync(string accessToken, string expectedUid, string? cursor = null, int limit = 20, CancellationToken cancellationToken = default)
+    {
+        CheckUsage(accessToken, expectedUid);
+        if (limit is < 1 or > 50) throw new ArgumentOutOfRangeException(nameof(limit));
+        var path = $"usage/transactions?limit={limit}" + (cursor == null ? "" : "&cursor=" + Uri.EscapeDataString(cursor));
+        var page = await ReadAccountAsync<YunleUsageTransactionPage>(path, accessToken, cancellationToken).ConfigureAwait(false);
+        if (page.SchemaVersion != 1 || page.Uid != expectedUid || page.Business is not ("todo" or "all")
+            || page.Items is null || page.Items.Count > limit || page.Items.Any(i => i is null || string.IsNullOrWhiteSpace(i.Id) || i.CreatedAt < 0
+                || (page.Business == "todo" && i.AppId is not ("todo" or "todo-vision"))
+                || (i.Type == "settle" ? i.ChargedMicroPoints <= 0 : i.Type != "refund" || i.AvailableDelta <= 0 || i.ChargedMicroPoints != -i.AvailableDelta))
+            || page.Items.Select(i => i.Id).Distinct().Count() != page.Items.Count
+            || (page.NextCursor != null && (string.IsNullOrWhiteSpace(page.NextCursor) || page.NextCursor == cursor || page.Items.Count == 0)))
+            throw new InvalidDataException("Invalid usage page");
+        return page;
+    }
 
     public async Task<YunleAccountBalances> FetchBalancesAsync(string accessToken, string expectedUid, CancellationToken cancellationToken = default)
     {

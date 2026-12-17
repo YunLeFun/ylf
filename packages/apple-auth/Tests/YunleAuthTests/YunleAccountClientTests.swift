@@ -219,6 +219,22 @@ final class YunleAccountClientTests: XCTestCase {
         XCTAssertNil(OAuthProtocol.parseWWWAuthenticateStepUp("Bearer error=\"invalid_token\""))
     }
 
+    func testUsage() async throws {
+        let transport = StepUpMockTransport { request in
+            let json = request.url?.lastPathComponent == "summary" ? #"{"uid":"u","schemaVersion":1,"business":"todo","period":{"kind":"month","timeZone":"Asia/Shanghai","startAt":1,"endAt":2},"aiPoints":{"chargedMicroPoints":30,"refundedMicroPoints":10,"netChargedMicroPoints":20,"transactionCount":2}}"# : #"{"uid":"u","schemaVersion":1,"business":"todo","items":[{"id":"i","type":"refund","scope":"s","taskId":null,"appId":"todo","chargedMicroPoints":-10,"availableDelta":10,"createdAt":1}],"nextCursor":"next"}"#
+            return (200, [:], Data(json.utf8))
+        }
+        let client = YunleAccountClient(config: makeCustomSchemeConfig(), transport: transport.transport())
+        let month = try await client.fetchUsageSummary(accessToken: "test", expectedUID: "u")
+        XCTAssertEqual(month.aiPoints.netChargedMicroPoints, 20)
+        let page = try await client.listUsageTransactions(accessToken: "test", expectedUID: "u")
+        XCTAssertEqual(page.items.first?.chargedMicroPoints, -10)
+        do {
+            _ = try await client.listUsageTransactions(accessToken: "test", expectedUID: "u", cursor: "next")
+            XCTFail("Expected cursor failure")
+        } catch YunleAccountDeletionError.invalidResponse {}
+    }
+
     func testReadOnlyBalances() async throws {
         let transport = StepUpMockTransport { request in
             XCTAssertEqual(request.url?.path, "/v1/account/balances")

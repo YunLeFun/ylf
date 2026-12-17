@@ -294,6 +294,20 @@ public sealed class YunleAuthClientTests
     }
 
     [Fact]
+    public async Task UsageValidatesAccountAndCursor()
+    {
+        using var http = new HttpClient(new StubHttpMessageHandler(req => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(req.RequestUri!.AbsolutePath.EndsWith("summary") ? """{"uid":"u","schemaVersion":1,"business":"todo","period":{"kind":"month","timeZone":"Asia/Shanghai","startAt":1,"endAt":2},"aiPoints":{"chargedMicroPoints":30,"refundedMicroPoints":10,"netChargedMicroPoints":20,"transactionCount":2}}""" : """{"uid":"u","schemaVersion":1,"business":"todo","items":[{"id":"i","type":"refund","scope":"s","taskId":null,"appId":"todo","chargedMicroPoints":-10,"availableDelta":10,"createdAt":1}],"nextCursor":"next"}"""),
+        })));
+        var client = new YunleAccountClient(CreateTestConfig(), httpClient: http);
+        Assert.Equal(20L, (await client.FetchUsageSummaryAsync("test", "u")).AiPoints.NetChargedMicroPoints);
+        Assert.Equal(-10L, (await client.ListUsageTransactionsAsync("test", "u")).Items.Single().ChargedMicroPoints);
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.ListUsageTransactionsAsync("test", "u", "next"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.FetchUsageSummaryAsync("test", "other"));
+    }
+
+    [Fact]
     public async Task ReadOnlyBalancesCheckIdentity()
     {
         using var http = new HttpClient(new StubHttpMessageHandler(req =>
