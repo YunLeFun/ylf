@@ -59,9 +59,9 @@ export function invokeDokployHost(
     return
   }
 
-  const source = readFileSync(new URL('../bin/dokploy-host.py', import.meta.url), 'utf8')
-  const command = 'sudo -n python3 -c "import json,sys; d=json.load(sys.stdin); exec(d.pop(\'source\')); main(d)"'
-  runCommand('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', host, command], JSON.stringify({ ...data, config, source, action }))
+  const runnerSource = readFileSync(new URL('../bin/dokploy-host.py', import.meta.url), 'utf8')
+  const command = 'sudo -n python3 -c "import json,sys; d=json.load(sys.stdin); g={\'__name__\':\'dokploy_host\'}; exec(compile(d.pop(\'__runner_source__\'),\'dokploy-host.py\',\'exec\'),g); g[\'main\'](d)"'
+  runCommand('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', host, command], JSON.stringify({ ...data, config, action, __runner_source__: runnerSource }))
 }
 
 /**
@@ -77,7 +77,9 @@ export function createDokployRemote(
 ): (action: DokployAction, data: Record<string, unknown>) => void {
   validateDokployService(target)
   return (action: DokployAction, data: Record<string, unknown> = {}) => {
-    const payload = action === 'stage' ? { source: 'cnb', ...data } : data
+    const payload = action === 'stage'
+      ? { ...data, source: 'cnb', provenance: 'cnb-verified' }
+      : data
     invokeDokployHost(target, action, payload, defaults)
   }
 }

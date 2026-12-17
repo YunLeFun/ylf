@@ -1,8 +1,11 @@
 """Offline safety checks for dokploy-host.py. No credentials, traffic, or real deployment."""
+from contextlib import ExitStack
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -169,6 +172,7 @@ class DokployHostTests(unittest.TestCase):
         host.save(self.base, 'candidate.json', dict(self.new, previous=self.old))
 
         tagged = []
+        calls = 0
 
         def fake_docker(*args):
             if args[0] == 'tag':
@@ -180,11 +184,122 @@ class DokployHostTests(unittest.TestCase):
                 return OLD_ID
             return ''
 
+        def deploy_side_effect(*_args, title=None, **_kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                self.state['deployments'] = [{'title': title, 'status': 'error'}]
+                raise RuntimeError('unhealthy')
+            return self.old
+
         with patch.object(host, 'docker', side_effect=fake_docker), patch.object(host, 'live', return_value=(self.old, raw, [])):
-            self.deploy.side_effect = [RuntimeError('unhealthy'), self.old]
+            self.deploy.side_effect = deploy_side_effect
             with self.assertRaises(RuntimeError):
                 host.switch(cfg, self.base, self.request, self.old, raw, [])
         self.assertIn((OLD_ID, 'yunlefun/main-api:current'), tagged)
+        self.assertFalse((self.base / 'pending.json').exists())
+
+    def test_h1_ambiguous_deploy_skips_auto_rollback_and_keeps_pending(self):
+        self.deploy.side_effect = RuntimeError('http timeout before job appeared')
+        self.state['composeStatus'] = 'done'
+        self.state['deployments'] = [{'title': 'unrelated-older', 'status': 'done'}]
+        with self.assertRaises(RuntimeError):
+            host.switch(self.cfg, self.base, self.request, self.old, PLAY_RAW, self.cfg['envFiles'])
+        self.assertEqual(self.deploy.call_count, 1)
+        self.assertTrue((self.base / 'pending.json').exists())
+
+        with self.assertRaisesRegex(RuntimeError, 'pending operation'):
+            host.switch(self.cfg, self.base, self.request, self.old, PLAY_RAW, self.cfg['envFiles'])
+
+        (self.base / 'pending.json').unlink()
+        self.deploy.reset_mock()
+
+        def running_deploy(*_args, title=None, **_kwargs):
+            self.state['deployments'] = [{'title': title, 'status': 'running'}]
+            raise RuntimeError('poll timeout')
+
+        self.deploy.side_effect = running_deploy
+        with self.assertRaises(RuntimeError):
+            host.switch(self.cfg, self.base, self.request, self.old, PLAY_RAW, self.cfg['envFiles'])
+        self.assertEqual(self.deploy.call_count, 1)
+        self.assertTrue((self.base / 'pending.json').exists())
+
+    def test_m5_stage_provenance_enforced(self):
+        rev = 'a' * 40
+        base_d = dict(digest=NEW_ID, imageId=NEW_ID, revision=rev, localRef='yunlefun/play-game-server:dev')
+        with patch.object(host, 'pull'), patch.object(host, 'docker'):
+            with self.assertRaisesRegex(RuntimeError, 'source cnb'):
+                host.stage(self.cfg, self.base, dict(base_d, source='cnb'), self.old)
+
+            host.stage(self.cfg, self.base, dict(base_d, source='dev-box'), self.old)
+            saved_local = json.loads((self.base / 'candidate.json').read_text())
+            self.assertEqual(saved_local['source'], 'dev-box')
+            self.assertEqual(saved_local['provenance'], 'manual-local')
+
+            remote_d = dict(digest=NEW_ID, imageId=NEW_ID, revision=rev, remoteImage='docker.cnb.cool/yunlefun/play')
+            host.stage(self.cfg, self.base, dict(remote_d), self.old)
+            saved_manual = json.loads((self.base / 'candidate.json').read_text())
+            self.assertEqual(saved_manual['source'], 'manual')
+            self.assertEqual(saved_manual['provenance'], 'manual-remote')
+
+            host.stage(self.cfg, self.base, dict(remote_d, source='cnb', provenance='cnb-verified'), self.old)
+            saved_cnb = json.loads((self.base / 'candidate.json').read_text())
+            self.assertEqual(saved_cnb['source'], 'cnb')
+            self.assertEqual(saved_cnb['provenance'], 'cnb-verified')
+
+    def test_m6_sync_tags_absent_cleanup_daemon_error_and_local_repo_check(self):
+        def missing_tag(*args):
+            if args[:3] == ('image', 'inspect', '-f') and args[4] == 'yunlefun/main-api:absent':
+                raise subprocess.CalledProcessError(1, args, stderr='Error response from daemon: No such image: yunlefun/main-api:absent')
+            return OLD_ID
+
+        with patch.object(host, 'docker', side_effect=missing_tag):
+            captured = host._capture_sync_tags({'syncTags': ['yunlefun/main-api:absent', 'yunlefun/main-api:present']})
+        self.assertEqual(captured, {'yunlefun/main-api:absent': None, 'yunlefun/main-api:present': OLD_ID})
+
+        def daemon_down(*args):
+            raise subprocess.CalledProcessError(1, args, stderr='Cannot connect to the Docker daemon at unix:///var/run/docker.sock')
+
+        with patch.object(host, 'docker', side_effect=daemon_down):
+            with self.assertRaisesRegex(RuntimeError, 'Docker inspect failed'):
+                host._capture_sync_tags({'syncTags': ['yunlefun/main-api:present']})
+
+        calls = []
+
+        def restore_docker(*args):
+            calls.append(args)
+            if args[:3] == ('image', 'inspect', '-f') and args[4] == 'yunlefun/main-api:new-alias':
+                return NEW_ID
+            return ''
+
+        with patch.object(host, 'docker', side_effect=restore_docker):
+            host._restore_sync_tags({'yunlefun/main-api:new-alias': None, 'yunlefun/main-api:current': OLD_ID})
+        self.assertIn(('image', 'rm', 'yunlefun/main-api:new-alias'), calls)
+        self.assertIn(('tag', OLD_ID, 'yunlefun/main-api:current'), calls)
+
+        foreign_live = dict(ref='other/repo:old', imageId=OLD_ID, fingerprint='orig')
+        with self.assertRaisesRegex(RuntimeError, 'outside configured localRepo'):
+            host.plan(self.cfg, foreign_live, PLAY_RAW, dict(self.new, previous=foreign_live), NEW_ID)
+
+        sync_id = {'val': OLD_ID}
+
+        def status_docker(*args):
+            if args[:3] == ('image', 'inspect', '-f') and args[4] == 'yunlefun/main-api:current':
+                return sync_id['val']
+            return self._fake_docker(*args)
+
+        status_cfg = make_cfg(self.base, syncTags=['yunlefun/main-api:current'])
+        host.save(self.base, 'pending.json', {'title': 't-1'})
+        out = io.StringIO()
+        with patch.object(host, 'docker', side_effect=status_docker), \
+             patch.object(host, 'run_probes'), \
+             patch('fcntl.flock'), \
+             patch('builtins.open', return_value=ExitStack()), \
+             patch('sys.stdout', out):
+            host.main({'action': 'status', 'config': status_cfg})
+        rendered = out.getvalue()
+        self.assertIn('SyncTag: yunlefun/main-api:current ' + OLD_ID + ' (matches live)', rendered)
+        self.assertIn('Pending:', rendered)
 
     def test_busy_dokploy_no_parallel_rollback(self):
         self.deploy.side_effect = RuntimeError('timeout')

@@ -58,10 +58,11 @@ test('rejects invalid CLI invocations before loading dokploy.config.ts', (t) => 
     ['status', 'api', '--confirm', digest],
     ['status', 'api', '--digest', digest],
     ['stage', 'api', '--digest', digest],
+    ['stage', 'api', '--digest', digest, '--image-id', imageId, '--revision', rev, '--source', 'cnb'],
   ]) {
     const res = spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' })
     assert.equal(res.status, 1)
-    assert.match(res.stderr, /deploy-dokploy|不支持|仅允许|完整|提供/)
+    assert.match(res.stderr, /deploy-dokploy|不支持|仅允许|完整|提供|不允许/)
   }
 
   for (const args of [['--help'], ['-h']]) {
@@ -137,11 +138,41 @@ cat > "${captureStdin}"
   assert.doesNotMatch(sshArgs, /secret-token-value/)
   const payload = JSON.parse(readFileSync(captureStdin, 'utf8'))
   assert.equal(payload.action, 'stage')
+  assert.equal(payload.source, 'manual')
+  assert.equal(payload.provenance, 'manual-remote')
   assert.equal(payload.ticket, 'secret-token-value')
   assert.equal(payload.config.composeId, 'compose-123')
   assert.deepEqual(payload.config.composeServices, ['api', 'worker'])
-  assert.equal(typeof payload.source, 'string')
-  assert.match(payload.source, /def replace_service_images/)
+  assert.equal(typeof payload.__runner_source__, 'string')
+  assert.match(payload.__runner_source__, /def replace_service_images/)
+  assert.match(sshArgs, /__runner_source__/)
+
+  const inlineMatch = sshArgs.match(/sudo -n python3 -c "(.*)"/)
+  assert.ok(inlineMatch, 'expected inline python3 -c command')
+  const inlineExec = spawnSync('python3', ['-c', inlineMatch[1]], {
+    input: JSON.stringify(payload),
+    encoding: 'utf8',
+  })
+  assert.notEqual(inlineExec.status, 0)
+  assert.match(inlineExec.stderr, /yunlefun-test-release\.lock/)
+
+  const directExec = spawnSync(
+    'python3',
+    [fileURLToPath(new URL('../bin/dokploy-host.py', import.meta.url))],
+    { input: JSON.stringify(payload), encoding: 'utf8' },
+  )
+  assert.notEqual(directExec.status, 0)
+  assert.match(directExec.stderr, /yunlefun-test-release\.lock/)
+
+  const localStageRes = spawnSync(
+    process.execPath,
+    [cli, 'stage', 'api', '--digest', digest, '--image-id', imageId, '--revision', rev, '--local-ref', 'yunlefun/test:local-1', '--source', 'local-dev'],
+    { cwd: root, env, encoding: 'utf8' },
+  )
+  assert.equal(localStageRes.status, 0, localStageRes.stderr)
+  const localPayload = JSON.parse(readFileSync(captureStdin, 'utf8'))
+  assert.equal(localPayload.source, 'local-dev')
+  assert.equal(localPayload.provenance, 'manual-local')
 
   const remote = createDokployRemote(validService({ hostRunnerPath: '/usr/local/libexec/yunlefun/dokploy-host.py' }))
   const prevPath = process.env.PATH
@@ -153,5 +184,10 @@ cat > "${captureStdin}"
   assert.match(readFileSync(captureArgs, 'utf8'), /sudo -n python3 \/usr\/local\/libexec\/yunlefun\/dokploy-host\.py/)
   const runnerPayload = JSON.parse(readFileSync(captureStdin, 'utf8'))
   assert.equal(runnerPayload.action, 'status')
-  assert.equal(runnerPayload.source, undefined)
+  assert.equal(runnerPayload.__runner_source__, undefined)
+
+  remote('stage', { source: 'forged', digest, imageId, revision: rev, remoteImage: 'docker.cnb.cool/yunlefun/test' })
+  const cnbPayload = JSON.parse(readFileSync(captureStdin, 'utf8'))
+  assert.equal(cnbPayload.source, 'cnb')
+  assert.equal(cnbPayload.provenance, 'cnb-verified')
 })

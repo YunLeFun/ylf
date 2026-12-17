@@ -71,6 +71,7 @@ export async function runDokploy(args: string[]): Promise<void> {
     check(values['remote-image'] === undefined || remoteRepoPattern.test(values['remote-image']), '非法 --remote-image')
     check(values['local-ref'] === undefined || tagRefPattern.test(values['local-ref']), '非法 --local-ref')
     check(values.source === undefined || slugPattern.test(values.source), '非法 --source')
+    check(values.source !== 'cnb', '手动 stage 不允许使用 --source cnb')
 
     let ticket: string | undefined
     if (values['registry-token-env'] !== undefined) {
@@ -81,6 +82,7 @@ export async function runDokploy(args: string[]): Promise<void> {
 
     stageData = Object.fromEntries(Object.entries({
       source: values.source ?? 'manual',
+      provenance: values['local-ref'] ? 'manual-local' : 'manual-remote',
       digest: values.digest,
       imageId: values['image-id'],
       revision: values.revision,

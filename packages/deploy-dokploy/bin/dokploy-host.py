@@ -11,6 +11,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -28,7 +29,10 @@ def check(condition, message):
 
 
 def docker(*args):
-    return subprocess.check_output(['docker', *args], text=True, timeout=45).strip()
+    res = subprocess.run(['docker', *args], text=True, capture_output=True, timeout=45)
+    if res.returncode != 0:
+        raise subprocess.CalledProcessError(res.returncode, res.args, output=res.stdout, stderr=res.stderr)
+    return res.stdout.strip()
 
 
 def dokploy(compose_id, method='one', **body):
@@ -459,17 +463,31 @@ def smoke(cfg, iid):
         raise RuntimeError(f'Unknown smoke mode: {mode}')
 
 
+def _resolve_stage_provenance(d):
+    source = d.get('source') or 'manual'
+    check(isinstance(source, str) and SOURCE_RE.fullmatch(source), 'Invalid stage source')
+    if d.get('localRef'):
+        check(source != 'cnb', 'Manual local staging cannot use source cnb')
+        return source, 'manual-local'
+    if d.get('provenance') == 'cnb-verified':
+        check(source == 'cnb', 'cnb-verified provenance requires source cnb')
+        return source, 'cnb-verified'
+    check(source != 'cnb', 'Manual staging cannot use source cnb')
+    return source, 'manual-remote'
+
+
 def stage(cfg, state_dir, d, current):
+    source, provenance = _resolve_stage_provenance(d)
     pull(cfg, d)
     smoke(cfg, d['imageId'])
     check(live(cfg)[0] == current, 'Production changed during preparation')
-    source = d.get('source') or 'cnb'
-    check(SOURCE_RE.fullmatch(source), 'Invalid stage source')
+    d['source'] = source
+    d['provenance'] = provenance
     d['ref'] = f'{cfg["localRepo"]}:{source}-{d["revision"][:12]}-{d["digest"][7:19]}'
     d['previous'] = current
     docker('tag', d['imageId'], d['ref'])
     save(state_dir, 'candidate.json', d)
-    print('Isolated smoke passed. Candidate:', d['ref'], d['imageId'])
+    print('Isolated smoke passed. Candidate:', d['ref'], d['imageId'], f'provenance={provenance}')
 
 
 @contextmanager
@@ -521,14 +539,18 @@ def _verify_preserved(cfg, before):
         check(actual_id == expected_id, f'Sibling container changed unexpectedly: {cname}')
 
 
+def _inspect_image_id(ref):
+    try:
+        return docker('image', 'inspect', '-f', '{{.Id}}', ref) or None
+    except subprocess.CalledProcessError as exc:
+        err = (exc.stderr or exc.output or '').lower()
+        if 'no such image' in err or 'no such object' in err:
+            return None
+        raise RuntimeError(f'Docker inspect failed for {ref}: {(exc.stderr or str(exc)).strip()}') from exc
+
+
 def _capture_sync_tags(cfg):
-    targets = {}
-    for tag in cfg.get('syncTags') or []:
-        try:
-            targets[tag] = docker('image', 'inspect', '-f', '{{.Id}}', tag)
-        except (OSError, subprocess.SubprocessError):
-            targets[tag] = None
-    return targets
+    return {tag: _inspect_image_id(tag) for tag in (cfg.get('syncTags') or [])}
 
 
 def _apply_sync_tags(tags_map):
@@ -537,11 +559,20 @@ def _apply_sync_tags(tags_map):
             docker('tag', image_id, tag)
 
 
-def deploy(cfg, raw, target, preserve_before):
+def _restore_sync_tags(tags_map):
+    for tag, image_id in tags_map.items():
+        if image_id:
+            docker('tag', image_id, tag)
+        elif _inspect_image_id(tag) is not None:
+            docker('image', 'rm', tag)
+
+
+def deploy(cfg, raw, target, preserve_before, title=None):
     cid = cfg['composeId']
     dokploy(cid, 'update', composeFile=raw)
     check(dokploy(cid).get('composeFile') == raw, 'Dokploy did not save the expected Compose')
-    title = f'{cfg["lockName"]}-dokploy-' + uuid.uuid4().hex[:12]
+    if title is None:
+        title = f'{cfg["lockName"]}-dokploy-' + uuid.uuid4().hex[:12]
     dokploy(cid, 'deploy', title=title)
     for _ in range(90):
         time.sleep(2)
@@ -562,6 +593,9 @@ def deploy(cfg, raw, target, preserve_before):
 
 
 def plan(cfg, current, raw, target, confirm):
+    tag_re = re.escape(cfg['localRepo']) + r':[a-zA-Z0-9_.-]+'
+    check(re.fullmatch(tag_re, current.get('ref', '')), 'Current live image is outside configured localRepo')
+    check(re.fullmatch(tag_re, target.get('ref', '')), 'Target image is outside configured localRepo')
     check(
         confirm == target.get('imageId')
         and target.get('previous') == current
@@ -573,6 +607,8 @@ def plan(cfg, current, raw, target, confirm):
 
 
 def switch(cfg, state_dir, request, current, raw, env_files):
+    pending_file = state_dir / 'pending.json'
+    check(not pending_file.exists(), f'Unfinished pending operation exists: {pending_file}')
     name = 'candidate.json' if request['action'] == 'promote' else 'rollback.json'
     target = json.loads((state_dir / name).read_text())
     new_raw = plan(cfg, current, raw, target, request['confirm'])
@@ -581,6 +617,13 @@ def switch(cfg, state_dir, request, current, raw, env_files):
 
     preserve_before = _capture_preserved(cfg)
     sync_tags_before = _capture_sync_tags(cfg)
+    active_file = state_dir / 'active.json'
+    prev_provenance = None
+    if active_file.exists():
+        try:
+            prev_provenance = json.loads(active_file.read_text()).get('provenance')
+        except (OSError, ValueError):
+            prev_provenance = None
 
     backup = state_dir / (str(time.time_ns()) + '-before')
     backup.mkdir(mode=0o700)
@@ -592,27 +635,52 @@ def switch(cfg, state_dir, request, current, raw, env_files):
         shutil.copyfile(p, backup / f'{idx:02d}-{p.name}')
 
     desired_tags = {tag: target['imageId'] for tag in (cfg.get('syncTags') or [])}
+    title = f'{cfg["lockName"]}-dokploy-' + uuid.uuid4().hex[:12]
 
     with drain(cfg):
         check(live(cfg)[0] == current, 'Concurrent change')
+        save(state_dir, 'pending.json', {
+            'action': request['action'],
+            'title': title,
+            'from': current,
+            'to': {'ref': target.get('ref'), 'imageId': target.get('imageId'), 'provenance': target.get('provenance')},
+            'backup': str(backup),
+            'syncTagsBefore': sync_tags_before,
+        })
         try:
-            result = deploy(cfg, new_raw, target, preserve_before)
+            result = deploy(cfg, new_raw, target, preserve_before, title=title)
             _apply_sync_tags(desired_tags)
         except Exception:
             state = dokploy(cfg['composeId'])
+            matching = [row for row in (state.get('deployments') or []) if row.get('title') == title]
             if (
                 state.get('composeFile') == new_raw
                 and state.get('composeStatus') in ('done', 'error')
-                and not any(row['status'] in ('running', 'queued', 'pending') for row in (state.get('deployments') or []))
+                and not any(row.get('status') in ('running', 'queued', 'pending') for row in (state.get('deployments') or []))
+                and len(matching) == 1
+                and matching[0].get('status') in ('done', 'error', 'failed')
             ):
-                deploy(cfg, raw, current, preserve_before)
-                _apply_sync_tags(sync_tags_before)
+                rollback_title = f'{cfg["lockName"]}-rollback-' + uuid.uuid4().hex[:12]
+                restored = deploy(cfg, raw, current, preserve_before, title=rollback_title)
+                check(restored == current, 'Restored deployment fingerprint or image mismatch')
+                _restore_sync_tags(sync_tags_before)
+                pending_file.unlink(missing_ok=True)
                 print('Restored previous image')
             else:
-                print('Ambiguous Dokploy state. Inspect before retry:', backup)
+                print('Ambiguous Dokploy state. Inspect pending operation and backup before retry:', pending_file, backup)
             raise
-        save(state_dir, 'rollback.json', dict(current, previous=result))
-        save(state_dir, 'active.json', dict(result, source=target.get('revision'), backup=str(backup)))
+        rollback_record = dict(current, previous=result)
+        if prev_provenance:
+            rollback_record['provenance'] = prev_provenance
+        save(state_dir, 'rollback.json', rollback_record)
+        save(state_dir, 'active.json', {
+            **result,
+            'source': target.get('revision'),
+            'provenance': target.get('provenance', 'unknown'),
+            'deployTitle': title,
+            'backup': str(backup),
+        })
+        pending_file.unlink(missing_ok=True)
     print('Verified:', result['ref'], result['imageId'])
 
 
@@ -633,11 +701,18 @@ def main(d):
         if d['action'] == 'status':
             run_probes(cfg)
             print('Probes:', len(cfg.get('probes') or []), 'ok')
+            for tag in cfg.get('syncTags') or []:
+                tag_id = _inspect_image_id(tag)
+                sync_state = 'matches live' if tag_id == current['imageId'] else ('missing' if tag_id is None else 'drift from live')
+                print('SyncTag:', tag, tag_id or 'missing', f'({sync_state})')
+            pending_file = state_dir / 'pending.json'
+            if pending_file.exists():
+                print('Pending:', str(pending_file), 'REQUIRES RECONCILIATION')
             for name in ['candidate.json', 'rollback.json']:
                 state_file = state_dir / name
                 if state_file.exists():
                     info = json.loads(state_file.read_text())
-                    print(name, info['ref'], info['imageId'])
+                    print(name, info['ref'], info['imageId'], f"provenance={info.get('provenance', 'unknown')}")
                     if info.get('previous') == current and info.get('imageId') != current['imageId']:
                         plan(cfg, current, raw, info, info['imageId'])
                         print('  Ready: only target service images would change')
@@ -652,3 +727,7 @@ def main(d):
             switch(cfg, state_dir, d, current, raw, env_files)
         else:
             raise RuntimeError('Unknown operation')
+
+
+if __name__ == '__main__':
+    main(json.load(sys.stdin))

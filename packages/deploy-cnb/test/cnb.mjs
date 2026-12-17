@@ -12,7 +12,7 @@ import { build } from '../src/build.ts'
 import { defineCnbConfig } from '../src/config.ts'
 import { candidate, verifyManifest, verifyTicket } from '../src/registry.ts'
 import { parseResponse } from '../src/shared.ts'
-import { snapshot, verifyRepo, writePayload } from '../src/snapshot.ts'
+import { context, snapshot, verifyRepo, writePayload } from '../src/snapshot.ts'
 
 const rev = 'a'.repeat(40)
 const repo = 'yunlefun/test'
@@ -99,13 +99,51 @@ test('sync is idempotent with a local Git remote', (t) => {
   assert.doesNotMatch(git('show', 'HEAD:.cnb.yml'), /push:/)
 })
 
-test('reuse success only for the exact event and snapshot', async () => {
+test('reuse success only when event, snapshot, and candidate artifact still match', async () => {
   const job = { status: 'success', sha: rev, sn: 'existing', event: 'api_trigger_candidate' }
+  const validTag = {
+    name: `candidate-${rev}`,
+    annotations: { sn: 'existing', revision: rev },
+    has_provenance: true,
+    images: [{ os: 'linux', arch: 'amd64', digest: `sha256:${'d'.repeat(64)}` }],
+  }
   const request = (_, action) => {
     assert.notEqual(action, 'start-build')
+    if (action === 'list-package-tags')
+      return { docker: [validTag] }
     return { ...job, data: [{ ...job, event: 'push', sn: 'wrong' }, job] }
   }
   assert.equal(await build({ repo }, rev, rev, request), job.sn)
+
+  let started = 0
+  const expiredRequest = (_, action) => {
+    if (action === 'get-build-logs')
+      return { data: started ? [{ status: 'success', sha: rev, sn: 'rebuilt', event: 'api_trigger_candidate' }] : [job] }
+    if (action === 'list-package-tags')
+      return { docker: [] }
+    if (action === 'start-build') {
+      started++
+      return { sn: 'rebuilt' }
+    }
+    return { status: 'success' }
+  }
+  assert.equal(await build({ repo }, rev, rev, expiredRequest), 'rebuilt')
+  assert.equal(started, 1)
+
+  started = 0
+  const forceRequest = (_, action) => {
+    if (action === 'get-build-logs')
+      return { data: started ? [{ status: 'success', sha: rev, sn: 'forced', event: 'api_trigger_candidate' }] : [job] }
+    if (action === 'list-package-tags')
+      return { docker: [validTag] }
+    if (action === 'start-build') {
+      started++
+      return { sn: 'forced' }
+    }
+    return { status: 'success' }
+  }
+  assert.equal(await build({ repo }, rev, rev, forceRequest, { forceRebuild: true }), 'forced')
+  assert.equal(started, 1)
 })
 
 test('ticket only permits pull for this repository', () => {
@@ -130,7 +168,7 @@ test('checks provenance, build, architecture and manifest bytes', () => {
 
 test('rejects unknown commands before loading any deployment config', (t) => {
   const { root } = fixture(t)
-  for (const args of [['cnbb'], ['invalid', 'server'], ['--version'], ['status', 'server', '--free-only'], ['preview', 'server', '--confirm', rev]]) {
+  for (const args of [['cnbb'], ['invalid', 'server'], ['--version'], ['status', 'server', '--free-only'], ['status', 'server', '--force-rebuild'], ['preview', 'server', '--confirm', rev]]) {
     const p = spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8' })
     assert.equal(p.status, 1)
     assert.match(p.stderr, /deploy-cnb|不支持|仅允许|Unknown option/)
@@ -202,4 +240,36 @@ test('GitHub revision mismatch stops prepare before CNB and cleans the context',
   assert.equal(result.status, 1)
   assert.match(result.stderr, /GitHub main/)
   assert.deepEqual(readdirSync(root).filter(name => name.startsWith('cnb-')), [])
+})
+
+test('context verifies committed smoke and context scripts and enables BuildKit', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cnb-m4-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
+  git('init', '-q', '-b', 'main')
+  mkdirSync(join(root, 'scripts'), { recursive: true })
+  writeFileSync(join(root, 'Dockerfile'), 'FROM scratch\n')
+  writeFileSync(join(root, 'scripts/smoke.sh'), 'echo committed-smoke\n')
+  writeFileSync(join(root, 'scripts/ctx.sh'), 'mkdir -p "$1" && cp Dockerfile "$1/"\n')
+  git('add', 'Dockerfile', 'scripts/smoke.sh', 'scripts/ctx.sh')
+  git('-c', 'user.name=test', '-c', 'user.email=test@example.org', 'commit', '-qm', 'test: m4 fixture')
+  const head = git('rev-parse', 'HEAD')
+
+  const origCwd = process.cwd()
+  process.chdir(root)
+  t.after(() => process.chdir(origCwd))
+
+  const svc = { repo, dockerfile: 'Dockerfile', smoke: 'scripts/smoke.sh', context: 'scripts/ctx.sh' }
+  const outDir = mkdtempSync(join(root, 'out-'))
+  const built = context(svc, head, outDir)
+  assert.equal(readFileSync(join(built, '.cnb/smoke.sh'), 'utf8'), 'echo committed-smoke\n')
+  assert.match(readFileSync(join(built, '.cnb/build.sh'), 'utf8'), /export DOCKER_BUILDKIT=1/)
+  assert.match(readFileSync(join(built, '.cnb/tool'), 'utf8'), /^@yunlefun\/deploy-cnb@/)
+
+  writeFileSync(join(root, 'scripts/smoke.sh'), 'echo dirty\n')
+  assert.throws(() => context(svc, head, mkdtempSync(join(root, 'dirty1-'))))
+  git('checkout', '--', 'scripts/smoke.sh')
+
+  writeFileSync(join(root, 'scripts/ctx.sh'), 'echo tampered\n')
+  assert.throws(() => context(svc, head, mkdtempSync(join(root, 'dirty2-'))))
 })

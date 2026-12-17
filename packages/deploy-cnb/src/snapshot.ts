@@ -1,11 +1,20 @@
+import type { Buffer } from 'node:buffer'
 import type { CnbService as Service } from './config.ts'
+import { execFileSync } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { check, git, hash, run } from './shared.ts'
 
 const forbidden = new Set(['.git', '.cnb', '.cnb.yml', 'node_modules', '.godot', '.cache', 'dist', 'target', '.netrc', '.ssh', '.docker', 'id_rsa', 'id_ed25519'])
+const pkgMeta = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string, version: string }
 
-export function writePayload(ctx: string, service: Service, rev: string) {
+function readCommittedBlob(rev: string, filePath: string): Buffer {
+  const entry = git('ls-tree', rev, '--', filePath)
+  check(/^100(?:644|755)\s+blob\s/.test(entry), `提交版本缺少受控文件: ${filePath}`)
+  return execFileSync('git', ['show', `${rev}:${filePath}`], { maxBuffer: 16 * 1024 * 1024 })
+}
+
+export function writePayload(ctx: string, service: Service, rev: string, smokeContent?: Buffer) {
   check(/^[a-f0-9]{40}$/.test(rev), '无效的源码提交')
   const { repo, dockerfile, event = 'api_trigger_candidate' } = service
   check(/^yunlefun\/[a-z0-9-]+$/.test(repo) && /^api_trigger_[a-z0-9_]+$/.test(event), '非法仓库或事件')
@@ -30,11 +39,16 @@ export function writePayload(ctx: string, service: Service, rev: string) {
   check(lstatSync(join(ctx, dockerfile)).isFile(), '缺少 Dockerfile')
   const folder = join(ctx, '.cnb')
   mkdirSync(folder)
-  for (const [name, value] of Object.entries({ revision: rev, repository: repo, dockerfile }))
+  for (const [name, value] of Object.entries({ revision: rev, repository: repo, dockerfile, tool: `${pkgMeta.name}@${pkgMeta.version}` }))
     writeFileSync(join(folder, name), `${value}\n`)
   copyFileSync(new URL('../bin/cnb-build.sh', import.meta.url), join(folder, 'build.sh'))
-  check(lstatSync(service.smoke).isFile(), '缺少检查脚本')
-  copyFileSync(service.smoke, join(folder, 'smoke.sh'))
+  if (smokeContent !== undefined) {
+    writeFileSync(join(folder, 'smoke.sh'), smokeContent)
+  }
+  else {
+    check(lstatSync(service.smoke).isFile(), '缺少检查脚本')
+    copyFileSync(service.smoke, join(folder, 'smoke.sh'))
+  }
   writeFileSync(join(ctx, '.cnb.yml'), `main:
   ${event}:
     - runner:
@@ -50,21 +64,27 @@ export function writePayload(ctx: string, service: Service, rev: string) {
 
 export function context(service: Service, rev: string, tmp: string) {
   const ctx = join(tmp, 'context')
+  const smokeContent = readCommittedBlob(rev, service.smoke)
   if (service.context) {
+    readCommittedBlob(rev, service.context)
+    git('diff', '--quiet', rev, '--', service.smoke, service.context)
+    git('diff', '--quiet', '--cached', rev, '--', service.smoke, service.context)
     run('sh', [service.context, ctx])
     check(git('rev-parse', 'HEAD') === rev, '源码已变化')
   }
   else {
     check(service.inputs?.length, '缺少构建白名单')
     const paths = [service.dockerfile, ...service.inputs]
-    git('diff', '--quiet', rev, '--', ...paths)
+    const cleanPaths = [service.smoke, ...paths]
+    git('diff', '--quiet', rev, '--', ...cleanPaths)
+    git('diff', '--quiet', '--cached', rev, '--', ...cleanPaths)
     const archive = join(tmp, 'source.tar')
     git('archive', '-o', archive, rev, '--', ...paths)
     mkdirSync(ctx)
     run('tar', ['-xf', archive, '-C', ctx])
   }
   check(lstatSync(ctx).isDirectory(), '构建目录不符')
-  writePayload(ctx, service, rev)
+  writePayload(ctx, service, rev, smokeContent)
   return ctx
 }
 

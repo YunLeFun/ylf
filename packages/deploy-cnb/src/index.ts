@@ -17,13 +17,18 @@ export async function runCnb(args: string[]) {
   const { positionals, values } = parseArgs({
     args,
     allowPositionals: true,
-    options: { 'free-only': { type: 'boolean' }, 'repo-id': { type: 'string' }, 'confirm': { type: 'string' } },
+    options: {
+      'free-only': { type: 'boolean' },
+      'repo-id': { type: 'string' },
+      'confirm': { type: 'string' },
+      'force-rebuild': { type: 'boolean' },
+    },
   })
   const [action, name] = positionals
   check(positionals.length === 2, 'deploy-cnb <preview|prepare|status|promote|rollback> <service>')
   check(['preview', 'prepare', 'status', 'promote', 'rollback'].includes(action), '不支持此操作')
   const switching = action === 'promote' || action === 'rollback'
-  check(action === 'prepare' || (!values['free-only'] && values['repo-id'] === undefined), '构建参数仅允许用于 prepare')
+  check(action === 'prepare' || (!values['free-only'] && values['repo-id'] === undefined && !values['force-rebuild']), '构建参数仅允许用于 prepare')
   check(switching || values.confirm === undefined, '--confirm 仅允许用于 promote 或 rollback')
   check(!switching || digestPattern.test(values.confirm ?? ''), '请确认完整目标镜像 ID')
   if (action === 'prepare')
@@ -58,7 +63,7 @@ export async function runCnb(args: string[]) {
     verifyRepo(service, id, api('repositories', 'get-by-id', '--repo', repo))
     const { sha, dir } = snapshot(service, github, rev, ctx, tmp)
     console.log(github, rev, 'CNB', sha)
-    const sn = await build(service, sha, rev)
+    const sn = await build(service, sha, rev, api, { forceRebuild: Boolean(values['force-rebuild']) })
     const result = api('registries', 'list-package-tags', '--slug', repo, '--type', 'docker', '--name', repo.split('/')[1], '--tag-name', `candidate-${rev}`)
     const digest = candidate(result.docker, rev, sha, sn)
     const verified = await pull(repo, id, dir, digest)
