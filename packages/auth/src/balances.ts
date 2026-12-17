@@ -1,3 +1,4 @@
+import type { AuthFetch } from './client'
 import { YLF_PLATFORM_API_RESOURCE } from './protocol'
 
 export const YLF_ACCOUNT_HISTORY_URL = 'https://www.yunle.fun/wallet?view=history&asset=ai-points'
@@ -19,7 +20,7 @@ export async function fetchAccountBalances(options: {
   accessToken: string
   expectedUid: string
   signal?: AbortSignal
-  fetchImpl?: typeof fetch
+  fetchImpl?: AuthFetch
 }): Promise<AccountBalances> {
   const { accessToken, expectedUid, signal, fetchImpl = fetch } = options
   if (!expectedUid.trim() || !accessToken.trim())
