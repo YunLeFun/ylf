@@ -67,3 +67,6 @@ jobs:
 
       - name: Test
         run: pnpm exec vitest run
+
+      - name: Test deploy-cnb offline
+        run: pnpm --filter @yunlefun/deploy-cnb test
