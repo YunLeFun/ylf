@@ -1,0 +1,124 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "fun.yunle",
+    "module": "auth",
+    "version": "0.6.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.10.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "auth-0.6.0.aar",
+          "url": "auth-0.6.0.aar",
+          "size": 259965,
+          "sha512": "c8b08c2fb88f375c2c6fb6c3be15090f44d8d11ae4380a38cb0f1781d083106079de0332b525e83ac0c91106b77bab3ae7a9ef74d81fc363a0aadd1c582365e2",
+          "sha256": "9150dade9510accee49fc6dba86dae45c0f44a23114bc824a40368ed033afd5f",
+          "sha1": "f050b9d27e06c1d2741a0976cb679dfcd4eb893a",
+          "md5": "14f5cc2180201bd8a0eb190aefaf6918"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.10.2"
+          }
+        },
+        {
+          "group": "androidx.browser",
+          "module": "browser",
+          "version": {
+            "requires": "1.8.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.10.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "auth-0.6.0.aar",
+          "url": "auth-0.6.0.aar",
+          "size": 259965,
+          "sha512": "c8b08c2fb88f375c2c6fb6c3be15090f44d8d11ae4380a38cb0f1781d083106079de0332b525e83ac0c91106b77bab3ae7a9ef74d81fc363a0aadd1c582365e2",
+          "sha256": "9150dade9510accee49fc6dba86dae45c0f44a23114bc824a40368ed033afd5f",
+          "sha1": "f050b9d27e06c1d2741a0976cb679dfcd4eb893a",
+          "md5": "14f5cc2180201bd8a0eb190aefaf6918"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "auth-0.6.0-sources.jar",
+          "url": "auth-0.6.0-sources.jar",
+          "size": 27036,
+          "sha512": "e3b5f1e6476c387e3fe344aeac182ebb9169ff1e972855bbdf595c4beea34e6d8778c1a7d5f0eba82e1eb2c3f4c6b1deece42a094a265f7770b288552d7808ad",
+          "sha256": "cc864b6df904810b137d6bde80a4ac38f07f73949527cdb80ef8d25f39dcca51",
+          "sha1": "750e268531f6fb6572878649ca61f3c5a7ff436e",
+          "md5": "21a935f5bfdbf4e6f84a7fef731cef47"
+        }
+      ]
+    }
+  ]
+}
