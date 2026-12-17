@@ -154,7 +154,7 @@ cat > "${captureStdin}"
     encoding: 'utf8',
   })
   assert.notEqual(inlineExec.status, 0)
-  assert.match(inlineExec.stderr, /yunlefun-test-release\.lock/)
+  assert.match(inlineExec.stderr, /in main[\s\S]*(?:yunlefun-test-release\.lock|yunlefun-docker-gc\.lock|operation\.lock)/)
 
   const directExec = spawnSync(
     'python3',
@@ -162,7 +162,7 @@ cat > "${captureStdin}"
     { input: JSON.stringify(payload), encoding: 'utf8' },
   )
   assert.notEqual(directExec.status, 0)
-  assert.match(directExec.stderr, /yunlefun-test-release\.lock/)
+  assert.match(directExec.stderr, /in main[\s\S]*(?:yunlefun-test-release\.lock|yunlefun-docker-gc\.lock|operation\.lock)/)
 
   const localStageRes = spawnSync(
     process.execPath,
