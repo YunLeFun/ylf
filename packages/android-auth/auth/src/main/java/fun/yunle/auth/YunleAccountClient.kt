@@ -7,6 +7,13 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class YunleAccountBalances(val uid: String, val coin: Long, val availableMicroPoints: Long) {
+    val formattedPoints: String get() = java.math.BigDecimal.valueOf(availableMicroPoints, 3).stripTrailingZeros().toPlainString()
+    companion object {
+        const val HISTORY_URL = "https://www.yunle.fun/wallet?view=history&asset=ai-points"
+    }
+}
+
 /**
  * Lightweight client for YunLeFun unified account endpoints (`/v1/account/me`).
  */
@@ -22,14 +29,25 @@ class YunleAccountClient(
 
     private val normalizedPlatformOrigin = platformApiOrigin.trim().trimEnd('/')
 
-    suspend fun fetchAccountSnapshot(accessToken: String): YunleAccountSnapshot = withContext(ioDispatcher) {
+    suspend fun fetchBalances(accessToken: String, expectedUid: String): YunleAccountBalances {
+        val json = readAccount("balances", accessToken)
+        fun amount(key: String): Long {
+            val value = json.get(key)
+            require(value is Int || value is Long)
+            return (value as Number).toLong().also { require(it >= 0) }
+        }
+        require(expectedUid.isNotBlank() && json.get("uid") == expectedUid)
+        return YunleAccountBalances(expectedUid, amount("coin"), amount("availableMicroPoints"))
+    }
+
+    private suspend fun readAccount(path: String, accessToken: String): JSONObject = withContext(ioDispatcher) {
         if (!OAuthProtocol.isSecureAuthUrl(normalizedPlatformOrigin, allowLocalhostHttp = config.allowLocalhostHttp) ||
             normalizedPlatformOrigin.contains("?")
         ) {
             throw YunleAuthException.InvalidConfiguration("Invalid platformApiOrigin: $platformApiOrigin")
         }
 
-        val conn = connectionFactory(URL("$normalizedPlatformOrigin/v1/account/me")).apply {
+        val conn = connectionFactory(URL("$normalizedPlatformOrigin/v1/account/$path")).apply {
             requestMethod = "GET"
             instanceFollowRedirects = false
             useCaches = false
@@ -49,23 +67,27 @@ class YunleAccountClient(
                 throw YunleAuthException.TokenRequestFailed(status = status, code = code, message = message)
             }
 
-            val json = JSONObject(body)
-            val coin = json.optInt("coin", 0)
-            val memObj = json.optJSONObject("membership")
-                ?: throw YunleAuthException.TokenRequestFailed(status = 502, code = "invalid_response", message = "账号权益响应格式无效")
-            val isActive = memObj.optBoolean("isActive", false)
-            val level = if (memObj.isNull("level")) null else memObj.optString("level").trim().ifEmpty { null }
-            val expireAt = if (memObj.isNull("expireAt")) null else memObj.optLong("expireAt")
-            YunleAccountSnapshot(
-                coin = coin,
-                membership = YunleAccountMembership(
-                    isActive = isActive,
-                    level = level,
-                    expireAt = expireAt,
-                ),
-            )
+            JSONObject(body)
         } finally {
             conn.disconnect()
         }
+    }
+
+    suspend fun fetchAccountSnapshot(accessToken: String): YunleAccountSnapshot {
+        val json = readAccount("me", accessToken)
+        val coin = json.optInt("coin", 0)
+        val memObj = json.optJSONObject("membership")
+            ?: throw YunleAuthException.TokenRequestFailed(status = 502, code = "invalid_response", message = "账号权益响应格式无效")
+        val isActive = memObj.optBoolean("isActive", false)
+        val level = if (memObj.isNull("level")) null else memObj.optString("level").trim().ifEmpty { null }
+        val expireAt = if (memObj.isNull("expireAt")) null else memObj.optLong("expireAt")
+        return YunleAccountSnapshot(
+            coin = coin,
+            membership = YunleAccountMembership(
+                isActive = isActive,
+                level = level,
+                expireAt = expireAt,
+            ),
+        )
     }
 }

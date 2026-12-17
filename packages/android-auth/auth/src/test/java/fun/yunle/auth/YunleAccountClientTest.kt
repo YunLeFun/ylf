@@ -73,6 +73,18 @@ class YunleAccountClientTest {
     )
 
     @Test
+    fun `balances reject a different account`() = runBlocking {
+        val client = YunleAccountClient(makeConfig()) { url ->
+            AccountFakeHttpURLConnection(url) { _, target, _ ->
+                assertEquals("https://api.yunle.fun/v1/account/balances", target)
+                200 to """{"uid":"u","coin":0,"availableMicroPoints":301}"""
+            }
+        }
+        assertEquals("0.301", client.fetchBalances("test", "u").formattedPoints)
+        assertTrue(runCatching { client.fetchBalances("test", "other") }.isFailure)
+    }
+
+    @Test
     fun `fetchAccountSnapshot parses member, free, and HTTP error responses`() = runBlocking {
         var nextStatus = 200
         var nextBody = """{"coin":42,"membership":{"isActive":true,"level":"pro","expireAt":1800000000000}}"""

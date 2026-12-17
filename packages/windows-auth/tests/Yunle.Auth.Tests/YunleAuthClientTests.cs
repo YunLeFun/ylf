@@ -294,6 +294,22 @@ public sealed class YunleAuthClientTests
     }
 
     [Fact]
+    public async Task ReadOnlyBalancesCheckIdentity()
+    {
+        using var http = new HttpClient(new StubHttpMessageHandler(req =>
+        {
+            Assert.Equal("/v1/account/balances", req.RequestUri?.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"uid":"u","coin":0,"availableMicroPoints":301}"""),
+            });
+        }));
+        var client = new YunleAccountClient(CreateTestConfig(), httpClient: http);
+        Assert.Equal(301L, (await client.FetchBalancesAsync("test", "u")).AvailableMicroPoints);
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.FetchBalancesAsync("test", "other"));
+    }
+
+    [Fact]
     public async Task FetchAccountSnapshotAsync_ParsesMemberFreeAndHttpErrors()
     {
         var nextStatus = HttpStatusCode.OK;

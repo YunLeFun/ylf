@@ -219,6 +219,20 @@ final class YunleAccountClientTests: XCTestCase {
         XCTAssertNil(OAuthProtocol.parseWWWAuthenticateStepUp("Bearer error=\"invalid_token\""))
     }
 
+    func testReadOnlyBalances() async throws {
+        let transport = StepUpMockTransport { request in
+            XCTAssertEqual(request.url?.path, "/v1/account/balances")
+            return (200, [:], Data(#"{"uid":"u","coin":0,"availableMicroPoints":301}"#.utf8))
+        }
+        let client = YunleAccountClient(config: makeCustomSchemeConfig(), transport: transport.transport())
+        let value = try await client.fetchBalances(accessToken: "test", expectedUID: "u")
+        XCTAssertEqual(value.availableMicroPoints, 301)
+        do {
+            _ = try await client.fetchBalances(accessToken: "test", expectedUID: "other")
+            XCTFail("Expected account mismatch")
+        } catch YunleAccountDeletionError.invalidResponse {}
+    }
+
     func testFetchAccountSnapshotParsesMemberFreeAndHttpErrors() async throws {
         let initialData = try JSONSerialization.data(withJSONObject: [
             "coin": 120,

@@ -6,6 +6,15 @@ using System.Text.Json.Serialization;
 
 namespace Yunle.Auth;
 
+public sealed record YunleAccountBalances
+{
+    [JsonPropertyName("uid")] public required string Uid { get; init; }
+    [JsonPropertyName("coin")] public required long Coin { get; init; }
+    [JsonPropertyName("availableMicroPoints")] public required long AvailableMicroPoints { get; init; }
+    public string FormattedPoints => (AvailableMicroPoints / 1000m).ToString("0.###", System.Globalization.CultureInfo.CurrentCulture);
+    public const string HistoryUrl = "https://www.yunle.fun/wallet?view=history&asset=ai-points";
+}
+
 public sealed record YunlePendingStepUpRequest(
     Uri AuthorizationUri,
     AuthRedirect Redirect,
@@ -241,12 +250,21 @@ public sealed class YunleAccountClient
         return new YunleStepUpAccessToken(tokens.AccessToken, actualUid, expiresAt, tokens.Scope, tokens.IdToken);
     }
 
-    public async Task<YunleAccountSnapshot> FetchAccountSnapshotAsync(
-        string accessToken,
-        CancellationToken cancellationToken = default)
+    public Task<YunleAccountSnapshot> FetchAccountSnapshotAsync(string accessToken, CancellationToken cancellationToken = default)
+        => ReadAccountAsync<YunleAccountSnapshot>("me", accessToken, cancellationToken);
+
+    public async Task<YunleAccountBalances> FetchBalancesAsync(string accessToken, string expectedUid, CancellationToken cancellationToken = default)
+    {
+        var value = await ReadAccountAsync<YunleAccountBalances>("balances", accessToken, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(expectedUid) || value.Uid != expectedUid || value.Coin < 0 || value.AvailableMicroPoints < 0)
+            throw new InvalidDataException("Invalid account balances");
+        return value;
+    }
+
+    private async Task<T> ReadAccountAsync<T>(string path, string accessToken, CancellationToken cancellationToken) where T : class
     {
         if (!OAuthProtocol.IsSecureAuthUrl(PlatformApiOrigin, Config.AllowLocalhostHttp)
-            || !Uri.TryCreate($"{PlatformApiOrigin}/v1/account/me", UriKind.Absolute, out var uri))
+            || !Uri.TryCreate($"{PlatformApiOrigin}/v1/account/{path}", UriKind.Absolute, out var uri))
         {
             throw new YunleAuthException(YunleAuthErrorCode.InvalidConfiguration, $"Invalid platformApiOrigin: {PlatformApiOrigin}");
         }
@@ -262,7 +280,7 @@ public sealed class YunleAccountClient
         {
             try
             {
-                return JsonSerializer.Deserialize<YunleAccountSnapshot>(body)
+                return JsonSerializer.Deserialize<T>(body)
                     ?? throw new YunleAccountDeletionException(AccountDeletionErrorKind.InvalidResponse, "账号信息响应为空");
             }
             catch (JsonException ex)

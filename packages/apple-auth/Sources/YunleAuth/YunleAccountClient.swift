@@ -1,5 +1,16 @@
 import Foundation
 
+public struct YunleAccountBalances: Decodable, Equatable, Sendable {
+    public let uid: String
+    public let coin: Int64
+    public let availableMicroPoints: Int64
+    public static let historyURL = URL(string: "https://www.yunle.fun/wallet?view=history&asset=ai-points")!
+
+    public var formattedPoints: String {
+        (Decimal(availableMicroPoints) / 1000).formatted(.number.precision(.fractionLength(0...3)))
+    }
+}
+
 /// Extension-safe client for YunLeFun unified account lifecycle endpoints and RFC 9470 Step-Up authorization.
 /// Holds no persistent credentials; Step-Up tokens remain strictly ephemeral in memory and never request `offline_access`.
 public final class YunleAccountClient: Sendable {
@@ -158,13 +169,26 @@ public final class YunleAccountClient: Sendable {
     }
 
     public func fetchAccountSnapshot(accessToken: String) async throws -> YunleAccountSnapshot {
+        try await readAccount("me", accessToken: accessToken)
+    }
+
+    public func fetchBalances(accessToken: String, expectedUID: String) async throws -> YunleAccountBalances {
+        let result: YunleAccountBalances = try await readAccount("balances", accessToken: accessToken)
+        guard !expectedUID.isEmpty, result.uid == expectedUID, result.coin >= 0, result.availableMicroPoints >= 0 else {
+            throw YunleAccountDeletionError.invalidResponse
+        }
+        return result
+    }
+
+    private func readAccount<T: Decodable>(_ path: String, accessToken: String) async throws -> T {
         guard OAuthProtocol.isSecureAuthURL(platformAPIOrigin, allowLocalhostHttp: config.allowLocalhostHttp),
-              let url = URL(string: "\(platformAPIOrigin)/v1/account/me")
+              let url = URL(string: "\(platformAPIOrigin)/v1/account/\(path)")
         else {
             throw YunleAuthError.invalidConfiguration("Invalid platformAPIOrigin: \(platformAPIOrigin)")
         }
 
         var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.httpMethod = "GET"
         request.timeoutInterval = 15
         request.setValue("Bearer \(accessToken.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
@@ -177,7 +201,7 @@ public final class YunleAccountClient: Sendable {
 
         if (200..<300).contains(http.statusCode) {
             do {
-                return try JSONDecoder().decode(YunleAccountSnapshot.self, from: data)
+                return try JSONDecoder().decode(T.self, from: data)
             } catch {
                 throw YunleAccountDeletionError.invalidResponse
             }
