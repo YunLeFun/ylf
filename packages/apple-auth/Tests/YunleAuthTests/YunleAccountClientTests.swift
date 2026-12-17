@@ -303,4 +303,36 @@ final class YunleAccountClientTests: XCTestCase {
         XCTAssertEqual(YunleMembershipTierDisplay.selfHosted.label, "自建模式")
         XCTAssertEqual(YunleMembershipTierDisplay.unavailable.label, "会员状态待确认")
     }
+
+    func testPointFormatterMatchesUsageAndBalanceFormatting() throws {
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPoints: 0), "0")
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPoints: 1_000), "1")
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPoints: 1_500), "1.5")
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPoints: 301), "0.301")
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPoints: -10), "-0.01")
+
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPointMagnitude: 0), "0")
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPointMagnitude: 1_000), "1")
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPointMagnitude: 1_500), "1.5")
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPointMagnitude: 301), "0.301")
+        XCTAssertEqual(YunlePointFormatter.string(fromMicroPointMagnitude: -10), "0.01")
+
+        let points = try JSONDecoder().decode(
+            YunleUsagePoints.self,
+            from: Data(#"{"chargedMicroPoints":1500,"refundedMicroPoints":500,"netChargedMicroPoints":1000,"transactionCount":2}"#.utf8)
+        )
+        XCTAssertEqual(points.formattedPoints, YunlePointFormatter.string(fromMicroPoints: points.netChargedMicroPoints))
+
+        let tx = try JSONDecoder().decode(
+            YunleUsageTransaction.self,
+            from: Data(#"{"id":"tx1","type":"refund","appId":"todo","scope":"s","taskId":null,"chargedMicroPoints":-10,"availableDelta":10,"createdAt":1}"#.utf8)
+        )
+        XCTAssertEqual(tx.formattedPoints, YunlePointFormatter.string(fromMicroPointMagnitude: tx.chargedMicroPoints))
+
+        let balances = try JSONDecoder().decode(
+            YunleAccountBalances.self,
+            from: Data(#"{"uid":"u","coin":0,"availableMicroPoints":301}"#.utf8)
+        )
+        XCTAssertEqual(balances.formattedPoints, YunlePointFormatter.string(fromMicroPoints: balances.availableMicroPoints))
+    }
 }

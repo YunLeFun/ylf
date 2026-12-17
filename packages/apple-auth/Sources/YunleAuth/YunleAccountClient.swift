@@ -12,7 +12,7 @@ public struct YunleUsagePoints: Decodable, Equatable, Sendable {
     public let refundedMicroPoints: Int64
     public let netChargedMicroPoints: Int64
     public let transactionCount: Int64
-    public var formattedPoints: String { (Decimal(netChargedMicroPoints) / 1000).formatted(.number.precision(.fractionLength(0...3))) }
+    public var formattedPoints: String { YunlePointFormatter.string(fromMicroPoints: netChargedMicroPoints) }
 }
 
 public struct YunleAccountUsageSummary: Decodable, Equatable, Sendable {
@@ -32,7 +32,7 @@ public struct YunleUsageTransaction: Decodable, Equatable, Sendable {
     public let chargedMicroPoints: Int64
     public let availableDelta: Int64
     public let createdAt: Int64
-    public var formattedPoints: String { (Decimal(chargedMicroPoints.magnitude) / 1000).formatted(.number.precision(.fractionLength(0...3))) }
+    public var formattedPoints: String { YunlePointFormatter.string(fromMicroPointMagnitude: chargedMicroPoints) }
 }
 
 public struct YunleUsageTransactionPage: Decodable, Equatable, Sendable {
@@ -50,7 +50,7 @@ public struct YunleAccountBalances: Decodable, Equatable, Sendable {
     public static let historyURL = URL(string: "https://www.yunle.fun/wallet?view=history&asset=ai-points")!
 
     public var formattedPoints: String {
-        (Decimal(availableMicroPoints) / 1000).formatted(.number.precision(.fractionLength(0...3)))
+        YunlePointFormatter.string(fromMicroPoints: availableMicroPoints)
     }
 }
 
