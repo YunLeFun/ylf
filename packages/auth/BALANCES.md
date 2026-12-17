@@ -13,3 +13,5 @@ GET /v1/account/balances 返回 uid、coin（云币整数）和 availableMicroPo
 - `listCoinTransactions` 使用当前用户 ID 校验记录归属，分页参数为 skip 和 limit（默认 20，上限 100）。原样传入返回的 nextSkip，null 表示结束。
 - `listAiPointTransactions` 使用 schemaVersion 2，limit 默认 20，上限 50。nextCursor 为不透明游标，null 表示结束。服务端按令牌确定用户，返回值没有用户 ID。
 - 两者均检查重复记录、数值范围和翻页进度。宿主在切换身份时清空列表，丢弃前一会话的异步响应。只在同一身份的同一次分页中复用游标。不要跨会话缓存账务数据。
+
+`fetchUsageSummary({ accessToken, expectedUid, business: 'todo', signal })` returns Shanghai monthly totals in aiPoints. `listUsageTransactions({ accessToken, expectedUid, business: 'todo', cursor, limit: 20, signal })` returns finalized items and nextCursor (null at end). Display -chargedMicroPoints / 1000, including positive credits for refunds. Abort and discard pages when sessions change. Platform callers may omit business for all usage. Todo tokens are always restricted by the server.
