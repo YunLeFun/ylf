@@ -54,3 +54,7 @@ let authClient = YunleAuthClient(config: config, loadOnInit: false)
 1. 读取旧 Keychain 记录（`service = Bundle.main.bundleIdentifier`, `account = "todo-ios-session"`）。
 2. 无 `deploymentId` 的旧记录仅绑定官方部署，写入新 `PersistedAuthSession`（显式绑定 `namespace`、`issuer`、`clientID`、`resource` 并保留原 `sessionID`）。
 3. 清理旧 `todo-ios-pending-flow`，新写入确认落盘后再删除旧记录。
+
+### iOS 跨应用快速登录
+
+`YunleNativeContinuation` 首批支持云生 iOS 授权云待办 iOS。两端主应用将 `$(AppIdentifierPrefix)fun.yunle.shared.continuation` 同时写入钥匙串组和 Info.plist 的 `YunleContinuationGroup`。账号提示只用于展示。源应用在登录成功且确认 UID 后调用 publish，切换或退出时调用 clear。目标应用用 available 检查当前 UID，用户确认后以新建的 PKCE 请求调用 redeem。返回值只交给原有回调校验器，写入会话前再核对资源服务器的 UID。不要打开返回 URL，也不要共享业务令牌。
