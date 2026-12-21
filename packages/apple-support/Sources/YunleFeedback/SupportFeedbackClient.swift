@@ -10,6 +10,7 @@ public struct SupportFeedbackClient: SupportFeedbackSubmitting {
     #endif
     @_spi(Host) public static let guestCookieName = "__Host-ylf-support-guest"
     @_spi(Host) public static let userCookieName = "__Host-ylf-support-session"
+    public static let maxDiagnosticsBytes = 65_536
     @_spi(Host) public let session: URLSession
 
     public init() { self.init(session: nil) }
@@ -51,6 +52,44 @@ public struct SupportFeedbackClient: SupportFeedbackSubmitting {
         let (ack, _): (Acknowledgement, [HTTPCookie]) = try await request(
             attachment.path, body: attachment.body, access: access)
         guard ack.ok else { throw SupportFeedbackError.invalidResponse }
+    }
+
+    /// Attach a pre-serialized redacted diagnostics JSON bundle (`schema: 1` or `schema: 2`, up to 64 KiB).
+    public func attachDiagnosticsJSON(_ data: Data, ticketID: String, access: SupportFeedbackAccess) async throws {
+        struct Acknowledgement: Decodable { let ok: Bool }
+        guard Self.identifier(ticketID),
+              !data.isEmpty,
+              data.count <= Self.maxDiagnosticsBytes,
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let schema = object["schema"] as? Int,
+              [1, 2].contains(schema) else {
+            throw SupportFeedbackError.invalidInput
+        }
+        let (ack, _): (Acknowledgement, [HTTPCookie]) = try await request(
+            "api/v1/tickets/\(ticketID)/diagnostics", body: data, access: access)
+        guard ack.ok else { throw SupportFeedbackError.invalidResponse }
+    }
+
+    /// Build a sanitized Support web contact/fallback URL.
+    public static func webSupportURL(product: String, intent: String = "ticket", source: String? = nil,
+                                     appVersion: String? = nil, errorCode: String? = nil) -> URL {
+        var components = URLComponents(url: origin.appendingPathComponent("contact"), resolvingAgainstBaseURL: false)!
+        var items = [
+            URLQueryItem(name: "v", value: "1"),
+            URLQueryItem(name: "product", value: product),
+            URLQueryItem(name: "type", value: intent),
+        ]
+        if let source = source?.trimmingCharacters(in: .whitespacesAndNewlines), !source.isEmpty {
+            items.append(URLQueryItem(name: "source", value: source))
+        }
+        if let appVersion = appVersion?.trimmingCharacters(in: .whitespacesAndNewlines), !appVersion.isEmpty {
+            items.append(URLQueryItem(name: "appVersion", value: appVersion))
+        }
+        if let errorCode = errorCode?.trimmingCharacters(in: .whitespacesAndNewlines), !errorCode.isEmpty {
+            items.append(URLQueryItem(name: "errorCode", value: errorCode))
+        }
+        components.queryItems = items
+        return components.url ?? origin
     }
 
     public static func identifier(_ value: String) -> Bool {

@@ -1,0 +1,47 @@
+name: Windows Support
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/windows-support/**
+      - .github/workflows/windows-support.yml
+  pull_request:
+    paths:
+      - packages/windows-support/**
+      - .github/workflows/windows-support.yml
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    name: Support Client Tests (.NET 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Run Yunle.Support unit tests
+        run: dotnet test packages/windows-support/tests/Yunle.Support.Tests/Yunle.Support.Tests.csproj --configuration Release
+
+  windows-build:
+    name: Full Solution Build (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build Yunle.WindowsSupport solution
+        run: dotnet build packages/windows-support/Yunle.WindowsSupport.slnx --configuration Release
+
+      - name: Run Yunle.Support tests on Windows
+        run: dotnet test packages/windows-support/tests/Yunle.Support.Tests/Yunle.Support.Tests.csproj --configuration Release --no-build

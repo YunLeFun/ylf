@@ -90,7 +90,8 @@ try {
   assert.equal(metadata.publishConfig.access, 'public')
   assert.equal(metadata.publishConfig.registry, `${registry}/`)
   assert(!metadata.private && !metadata.dependencies && !metadata.optionalDependencies)
-  for (const entry of ['index', 'server', 'feishu']) {
+  assert.equal(metadata.bin?.['yunle-support'], './dist/cli.mjs')
+  for (const entry of ['index', 'server', 'feishu', 'cli']) {
     assert(entries.includes(`package/dist/${entry}.mjs`))
     assert(entries.includes(`package/dist/${entry}.d.mts`))
   }

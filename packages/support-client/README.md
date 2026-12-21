@@ -16,7 +16,7 @@ SDK 源码在 [YunLeFun/ylf](https://github.com/YunLeFun/ylf) 按 MIT 许可维�
 
 现有 URL 构建 API 保持兼容。应用也可直接链接到
 `https://support.yunle.fun/contact?product=cook` 或
-`https://support.yunle.fun/feedback?product=cook`。支持 `www`、`drive`、`cms`、`advjs`、`cook`、`play`、`yunbox`。
+`https://support.yunle.fun/feedback?product=cook`。支持 `www`、`cook`、`life`、`todo`、`play`、`yunbox`、`drive`、`cms`、`advjs`、`saier`。
 不要在 URL 放邮箱、令牌、订单正文或其他私密内容。
 
 ```ts
@@ -82,6 +82,31 @@ JWT header 为 `alg=ES256`、`typ=support-integration+jwt`、`kid`；claims 为 
 Support 校验 nonce，重放同一 assertion 被拒绝。不要把请求重定向到其他地址，也不要设置浏览器 Origin。
 
 管理委托另需 `feedback:manage` scope，且每次与 Support 当前员工产品权限求交集；此 SDK 不默认授予管理权限。
+
+## CLI（`yunle-support`）
+
+0.5.0 起提供零依赖 CLI，方便开发者与 AI 快速核对产品、生成接入代码与执行合成验收：
+
+```sh
+# 列出已注册产品与意图
+npx yunle-support products --json
+
+# 构建并解析规范跳转链接
+npx yunle-support url --product saier --intent ticket --source saier-web --version 0.4.0
+npx yunle-support parse "https://support.yunle.fun/tickets/new?v=1&product=saier&type=ticket"
+
+# 生成各平台标准接入代码（web | server | apple | windows）
+npx yunle-support snippet --product saier --platform apple --app-name 云绘
+
+# 端到端合成验收（不输出 cookie、CSRF 或 #access=... 链接）
+npx yunle-support verify --product saier --diagnostics v2
+```
+
+## 原生 SDK 与 AI Skill
+
+- **Apple（iOS / macOS）**：使用本仓库 SwiftPM 的 `YunleFeedback`（`YunleFeedbackView` 或 `SupportFeedbackClient`，支持可选 `contact` 与 `schema: 1/2` 诊断 JSON）。
+- **Windows（WinUI / .NET 10）**：使用 `packages/windows-support` 的 `Yunle.Support`（`SupportFeedbackClient`）。
+- **AI Skill**：参见仓库内 `.agents/skills/integrate-yunle-support/SKILL.md`。
 
 ## 版本策略
 
