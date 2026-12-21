@@ -9,12 +9,12 @@ description: 将云乐坊产品（Web、服务端、Apple iOS/macOS、Windows Wi
 
 ## 1. 按平台选择共享包
 
-| 平台 / 场景 | 使用包 | 严禁 |
-| --- | --- | --- |
-| **Web 无密钥入口** | `@yunlefun/support-client` → `buildSupportUrl(...)` | 在 URL 里塞正文、token 或未脱敏路径 |
-| **服务端代理提交** | `@yunlefun/support-client/server` → `createSupportServerClient(...)` | 把 ES256 私钥放入前端/客户端包 |
-| **Apple（iOS / macOS）** | `YunleFeedback`（SwiftPM，位于 `YunLeFun/ylf`）→ `YunleFeedbackView` 或 `SupportFeedbackClient` | 在业务 App 里另写 `SupportFeedbackService` |
-| **Windows（WinUI / .NET 10）** | `Yunle.Support`（`packages/windows-support`）→ `SupportFeedbackClient` | 在业务 App 里另写 `SupportFeedbackClient.cs` |
+| 平台 / 场景                    | 使用包                                                                                          | 严禁                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **Web 无密钥入口**             | `@yunlefun/support-client` → `buildSupportUrl(...)`                                             | 在 URL 里塞正文、token 或未脱敏路径          |
+| **服务端代理提交**             | `@yunlefun/support-client/server` → `createSupportServerClient(...)`                            | 把 ES256 私钥放入前端/客户端包               |
+| **Apple（iOS / macOS）**       | `YunleFeedback`（SwiftPM，位于 `YunLeFun/ylf`）→ `YunleFeedbackView` 或 `SupportFeedbackClient` | 在业务 App 里另写 `SupportFeedbackService`   |
+| **Windows（WinUI / .NET 10）** | `Yunle.Support`（`packages/windows-support`）→ `SupportFeedbackClient`                          | 在业务 App 里另写 `SupportFeedbackClient.cs` |
 
 ## 2. 使用 `yunle-support` CLI 快速生成与校验
 
