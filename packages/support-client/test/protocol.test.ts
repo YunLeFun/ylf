@@ -52,6 +52,22 @@ describe('support URL protocol', () => {
     })
   })
 
+  it('supports saier, life, and todo products', () => {
+    for (const product of ['saier', 'life', 'todo'] as const) {
+      const url = buildSupportUrl({
+        intent: 'ticket',
+        product,
+        source: `${product}-web`,
+      })
+      expect(parseSupportUrl(url)).toMatchObject({
+        intent: 'ticket',
+        product,
+        protocolVersion: SUPPORT_PROTOCOL_VERSION,
+        source: `${product}-web`,
+      })
+    }
+  })
+
   it('rejects unknown products, intents, and future protocol versions', () => {
     expect(() => buildSupportUrl({
       intent: 'ticket',

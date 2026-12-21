@@ -5,7 +5,7 @@ export const SUPPORT_PROTOCOL_VERSION = '1' as const
 export const DEFAULT_SUPPORT_ORIGIN = 'https://support.yunle.fun' as const
 
 /** Product identifiers accepted by the first protocol version. */
-export const SUPPORT_PRODUCTS = ['www', 'cook', 'play', 'yunbox', 'drive', 'cms', 'advjs'] as const
+export const SUPPORT_PRODUCTS = ['www', 'cook', 'life', 'todo', 'play', 'yunbox', 'drive', 'cms', 'advjs', 'saier'] as const
 
 /** User intents accepted by the first protocol version. */
 export const SUPPORT_INTENTS = [
