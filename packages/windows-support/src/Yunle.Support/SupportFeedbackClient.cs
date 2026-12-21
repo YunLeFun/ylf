@@ -171,7 +171,7 @@ public sealed partial class SupportFeedbackClient
                 ? null
                 : new SupportFeedbackContact(payload.Contact.Channel.Trim(), payload.Contact.Value.Trim()),
         };
-        string json = JsonSerializer.Serialize(normalized);
+        string json = JsonSerializer.Serialize(normalized, SupportJsonContext.Default.SupportFeedbackSubmission);
         using var client = CreateClient(session.Cookies);
         using var req = CreateJsonPost("/api/v1/private-feedback", json, session.CsrfToken, idempotencyKey);
         using var res = await client.SendAsync(req, ct).ConfigureAwait(false);
@@ -189,7 +189,7 @@ public sealed partial class SupportFeedbackClient
                 "提交结果未确认，请保留当前内容后重试。",
                 (int)res.StatusCode);
         }
-        var receipt = receiptEl.Deserialize<SupportFeedbackReceipt>();
+        var receipt = receiptEl.Deserialize(SupportJsonContext.Default.SupportFeedbackReceipt);
         if (receipt is null
             || !IsValidIdentifier(receipt.Id)
             || !string.Equals(receipt.ProductId, normalized.ProductId, StringComparison.Ordinal)

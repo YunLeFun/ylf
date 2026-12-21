@@ -4,5 +4,7 @@
     <PackageId>Yunle.Support</PackageId>
     <Description>Platform-independent YunLeFun Support private feedback and redacted diagnostics (schema v1/v2) client SDK for .NET.</Description>
     <IsPackable>true</IsPackable>
+    <IsTrimmable>true</IsTrimmable>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
   </PropertyGroup>
 </Project>

@@ -100,3 +100,8 @@ public sealed class SupportFeedbackException(
     public int StatusCode { get; } = statusCode;
     public string? Code { get; } = code;
 }
+
+[JsonSourceGenerationOptions(DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(SupportFeedbackSubmission))]
+[JsonSerializable(typeof(SupportFeedbackReceipt))]
+internal sealed partial class SupportJsonContext : JsonSerializerContext;
