@@ -1,6 +1,6 @@
 # YunleUpdater Android (`fun.yunle:updater`)
 
-云乐坊共享 Android 应用内更新 SDK（`minSdk 26`，Java 17，AGP 9.5+），供云待办（`YunLeFun/todo`）、云食册（`YunLeFun/cook`）等直装 APK 渠道复用。
+云乐坊共享 Android 应用内更新 SDK（`minSdk 26`，Java 17，AGP 9.5+），供云待办（`YunLeFun/todo`）、云食册（`YunYouJun/cook`）等直装 APK 渠道复用。
 
 ## 设计原则
 
@@ -8,7 +8,7 @@
 - **公共分发规范**：默认严格信任 `https://dl.yunle.fun` 与 GitHub Releases 相关域名；主清单不可用（404 / 网络异常）时自动回退 GitHub Releases API 与同版本 `SHA256SUMS.txt`。
 - **安全校验**：逐跳验证 HTTPS 重定向域名白名单，流式校验 `SHA-256`（不匹配即删包终止），150 MiB 上限保护，损坏偏好数据 `fail-closed` 关闭自动检查。
 
-## 宿主接入（如 `YunLeFun/cook`）
+## 宿主接入（如 `YunYouJun/cook`）
 
 1. `settings.gradle.kts` 加入静态 Maven 仓库：
 
@@ -29,7 +29,7 @@ directImplementation("fun.yunle:updater:0.1.0")
 ```kotlin
 val config = AppUpdateConfig(
     appName = "云食册",
-    githubRepo = "YunLeFun/cook",
+    githubRepo = "YunYouJun/cook",
     apkAssetPrefix = "yunle-cook",
     manifestUrl = "https://dl.yunle.fun/cook/android-latest.json",
     prefsName = "yunle_cook_update_prefs",
