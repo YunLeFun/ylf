@@ -73,3 +73,6 @@ jobs:
 
       - name: Test deploy-dokploy offline
         run: pnpm --filter @yunlefun/deploy-dokploy test
+
+      - name: Test deploy-apple offline
+        run: pnpm --filter @yunlefun/deploy-apple test

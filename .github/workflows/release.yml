@@ -24,6 +24,7 @@ on:
           - deploy
           - deploy-cnb
           - deploy-dokploy
+          - deploy-apple
           - cilicili
           - ylf
           - types
@@ -112,7 +113,7 @@ jobs:
 
       # deploy 等包会把同仓的 cilicili 内联进产物（读取其 dist），需先构建这个共享内部库
       - name: Build shared lib (cilicili)
-        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir != 'packages/support-client' && steps.pkg.outputs.dir != 'packages/deploy-cnb' && steps.pkg.outputs.dir != 'packages/deploy-dokploy'
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir != 'packages/support-client' && steps.pkg.outputs.dir != 'packages/deploy-cnb' && steps.pkg.outputs.dir != 'packages/deploy-dokploy' && steps.pkg.outputs.dir != 'packages/deploy-apple'
         run: pnpm --filter cilicili build
 
       # ylf 等包直接发布 TS 源码、没有 build 脚本，这里按需跳过
@@ -138,6 +139,12 @@ jobs:
           pnpm --filter @yunlefun/deploy-dokploy typecheck
           pnpm --filter @yunlefun/deploy-dokploy test
 
+      - name: Validate deploy-apple
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/deploy-apple'
+        run: |
+          pnpm --filter @yunlefun/deploy-apple typecheck
+          pnpm --filter @yunlefun/deploy-apple test
+
       - name: Validate Auth SDK
         if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/auth'
         run: pnpm exec vitest run packages/auth
@@ -161,6 +168,10 @@ jobs:
       - name: Verify deploy-dokploy tarball
         if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/deploy-dokploy'
         run: node scripts/check-deploy-dokploy-package.mjs "$RUNNER_TEMP/package.tgz"
+
+      - name: Verify deploy-apple tarball
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/deploy-apple'
+        run: node scripts/check-deploy-apple-package.mjs "$RUNNER_TEMP/package.tgz"
 
       - name: Verify Support SDK tarball
         if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/support-client'
