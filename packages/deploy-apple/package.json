@@ -1,0 +1,45 @@
+{
+  "name": "@yunlefun/deploy-apple",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Build, upload to TestFlight, validate, and sync App Store Connect review metadata for YunLeFun Apple apps",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YunLeFun/ylf.git",
+    "directory": "packages/deploy-apple"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "deploy-apple": "./bin/index.mjs"
+  },
+  "files": [
+    "bin/index.mjs",
+    "dist/index.d.mts",
+    "dist/index.d.ts",
+    "dist/index.mjs",
+    "docs/app-store-review-checklist.md"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "unbuild",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/deploy-apple.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "unbuild": "catalog:"
+  }
+}

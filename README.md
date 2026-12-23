@@ -15,6 +15,7 @@ YunLeFun 的公共 SDK 与 CLI monorepo，统一维护 `@yunlefun/*` 包。各�
 | [`publish-android-r2`](.github/actions/publish-android-r2)                | 可复用 Android APK 发布至 `dl.yunle.fun` (R2) Composite Action |
 | [`Yunle.Auth` / `Yunle.Auth.WinUI`](packages/windows-auth)                | Windows (.NET 10) OAuth 2.0 + PKCE、DPAPI 与桌面 DPoP SDK      |
 | [`YunleSupportUI`](packages/apple-support)                                | iOS/macOS 推荐作品、反馈菜单与 TestFlight 指引                 |
+| [`@yunlefun/deploy-apple`](packages/deploy-apple)                         | Apple TestFlight 上传（`rsync` 隔离）、校验与审核信息复用 CLI |
 | [`ylf`](packages/ylf)                                                     | 云乐坊 CLI                                                     |
 
 ```sh

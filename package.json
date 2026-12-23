@@ -4,9 +4,9 @@
   "private": true,
   "packageManager": "pnpm@10.13.1",
   "scripts": {
-    "build": "pnpm --filter cilicili --filter @yunlefun/types --filter @yunlefun/deploy --filter @yunlefun/deploy-cnb --filter @yunlefun/deploy-dokploy --filter @yunlefun/auth --filter @yunlefun/server-session --filter @yunlefun/support-client --filter ylf build",
+    "build": "pnpm --filter cilicili --filter @yunlefun/types --filter @yunlefun/deploy --filter @yunlefun/deploy-cnb --filter @yunlefun/deploy-dokploy --filter @yunlefun/deploy-apple --filter @yunlefun/auth --filter @yunlefun/server-session --filter @yunlefun/support-client --filter ylf build",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit && pnpm --filter @yunlefun/support-client typecheck && pnpm --filter @yunlefun/deploy-cnb typecheck && pnpm --filter @yunlefun/deploy-dokploy typecheck",
+    "typecheck": "tsc --noEmit && pnpm --filter @yunlefun/support-client typecheck && pnpm --filter @yunlefun/deploy-cnb typecheck && pnpm --filter @yunlefun/deploy-dokploy typecheck && pnpm --filter @yunlefun/deploy-apple typecheck",
     "test": "vitest"
   },
   "peerDependencies": {
