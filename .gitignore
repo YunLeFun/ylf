@@ -7,6 +7,10 @@
 packages/android-auth/.gradle/
 packages/android-auth/**/build/
 packages/android-auth/local.properties
+packages/android-updater/.gradle/
+packages/android-updater/.kotlin/
+packages/android-updater/**/build/
+packages/android-updater/local.properties
 
 # Windows / .NET
 packages/windows-auth/**/bin/
