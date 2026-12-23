@@ -1,0 +1,146 @@
+name: Publish Android Release to R2
+description: Validate R2 secrets, generate Android update manifests, and publish immutable APKs with monotonic pointer promotion to dl.yunle.fun.
+
+inputs:
+  command:
+    description: 'Command to run: validate-r2-config | generate-manifests | publish-r2'
+    required: true
+  tag:
+    description: Android release tag (e.g. v0.1.7)
+    required: true
+  app-prefix:
+    description: Product path prefix under dl.yunle.fun (e.g. todo, cook)
+    required: true
+  apk-prefix:
+    description: APK filename prefix (defaults to yunle-<app-prefix>)
+    required: false
+    default: ''
+  public-base-url:
+    description: Public distribution base URL
+    required: false
+    default: https://dl.yunle.fun
+  gradle-path:
+    description: Path to Android app build.gradle.kts
+    required: false
+    default: apps/android/app/build.gradle.kts
+  assets-dir:
+    description: Directory containing release APK assets
+    required: false
+    default: ''
+  repo:
+    description: GitHub repository slug (owner/repo)
+    required: false
+    default: ''
+  r2-meta-dir:
+    description: Output directory for R2 android-latest.json and SHA256SUMS.txt
+    required: false
+    default: ''
+  notes:
+    description: Optional release notes
+    required: false
+    default: ''
+  manifest:
+    description: Path to generated R2 android-latest.json
+    required: false
+    default: ''
+  checksums:
+    description: Path to generated R2 SHA256SUMS.txt
+    required: false
+    default: ''
+  bucket:
+    description: S3/R2 bucket name
+    required: false
+    default: ''
+  endpoint:
+    description: S3/R2 endpoint URL
+    required: false
+    default: ''
+  region:
+    description: AWS region override (defaults to auto)
+    required: false
+    default: ''
+  skip-verify-public:
+    description: Skip public HEAD verification (true/false)
+    required: false
+    default: 'false'
+
+outputs:
+  r2_enabled:
+    description: Whether R2 publishing is enabled (emitted by validate-r2-config)
+    value: ${{ steps.run.outputs.r2_enabled }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run publish-android-r2
+      id: run
+      shell: bash
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_APP_PREFIX: ${{ inputs.app-prefix }}
+        INPUT_APK_PREFIX: ${{ inputs.apk-prefix }}
+        INPUT_PUBLIC_BASE_URL: ${{ inputs.public-base-url }}
+        INPUT_GRADLE_PATH: ${{ inputs.gradle-path }}
+        INPUT_ASSETS_DIR: ${{ inputs.assets-dir }}
+        INPUT_REPO: ${{ inputs.repo }}
+        INPUT_R2_META_DIR: ${{ inputs.r2-meta-dir }}
+        INPUT_NOTES: ${{ inputs.notes }}
+        INPUT_MANIFEST: ${{ inputs.manifest }}
+        INPUT_CHECKSUMS: ${{ inputs.checksums }}
+        INPUT_BUCKET: ${{ inputs.bucket }}
+        INPUT_ENDPOINT: ${{ inputs.endpoint }}
+        INPUT_REGION: ${{ inputs.region }}
+        INPUT_SKIP_VERIFY_PUBLIC: ${{ inputs.skip-verify-public }}
+      run: |
+        set -euo pipefail
+        ARGS=(
+          --tag "${INPUT_TAG}"
+          --app-prefix "${INPUT_APP_PREFIX}"
+          --public-base-url "${INPUT_PUBLIC_BASE_URL}"
+        )
+        case "${INPUT_COMMAND}" in
+          validate-r2-config)
+            ARGS+=(--github-output "${GITHUB_OUTPUT}")
+            ;;
+          generate-manifests)
+            ARGS+=(
+              --gradle "${INPUT_GRADLE_PATH}"
+              --assets-dir "${INPUT_ASSETS_DIR}"
+              --repo "${INPUT_REPO}"
+            )
+            if [ -n "${INPUT_APK_PREFIX}" ]; then
+              ARGS+=(--apk-prefix "${INPUT_APK_PREFIX}")
+            fi
+            if [ -n "${INPUT_R2_META_DIR}" ]; then
+              ARGS+=(--r2-meta-dir "${INPUT_R2_META_DIR}")
+            fi
+            if [ -n "${INPUT_NOTES}" ]; then
+              ARGS+=(--notes "${INPUT_NOTES}")
+            fi
+            ;;
+          publish-r2)
+            ARGS+=(
+              --assets-dir "${INPUT_ASSETS_DIR}"
+              --manifest "${INPUT_MANIFEST}"
+              --checksums "${INPUT_CHECKSUMS}"
+            )
+            if [ -n "${INPUT_BUCKET}" ]; then
+              ARGS+=(--bucket "${INPUT_BUCKET}")
+            fi
+            if [ -n "${INPUT_ENDPOINT}" ]; then
+              ARGS+=(--endpoint "${INPUT_ENDPOINT}")
+            fi
+            if [ -n "${INPUT_REGION}" ]; then
+              ARGS+=(--region "${INPUT_REGION}")
+            fi
+            if [ "${INPUT_SKIP_VERIFY_PUBLIC}" = "true" ]; then
+              ARGS+=(--skip-verify-public)
+            fi
+            ;;
+          *)
+            echo "Unsupported publish-android-r2 command: ${INPUT_COMMAND}" >&2
+            exit 1
+            ;;
+        esac
+        node "${GITHUB_ACTION_PATH}/publish-android-r2.mjs" "${INPUT_COMMAND}" "${ARGS[@]}"

@@ -37,6 +37,56 @@ val config = AppUpdateConfig(
 )
 ```
 
+## CI 发布到 `dl.yunle.fun`（R2）
+
+直装 APK 的 GitHub Actions 流水线可直接复用本仓库的零依赖 Composite Action [`publish-android-r2`](../../.github/actions/publish-android-r2/action.yml)（遵循 `YunLeFun/infra/docs/release-distribution.md` 的不可变条件写、公网 `HEAD` 校验与单调指针晋升约束）：
+
+1. 在目标仓库配置 Secrets：`RELEASE_S3_ENDPOINT`、`RELEASE_S3_BUCKET`、`RELEASE_S3_ACCESS_KEY_ID`、`RELEASE_S3_SECRET_ACCESS_KEY`；首轮验收通过后将 Variable `RELEASE_REQUIRE_R2` 设为 `true`。
+2. 依次调用三个步骤（`apk-prefix` 省略时默认 `yunle-<app-prefix>`）：
+
+```yaml
+- id: r2_config
+  uses: YunLeFun/ylf/.github/actions/publish-android-r2@android-r2-v0.1.0
+  env:
+    RELEASE_S3_ENDPOINT: ${{ secrets.RELEASE_S3_ENDPOINT }}
+    RELEASE_S3_BUCKET: ${{ secrets.RELEASE_S3_BUCKET }}
+    RELEASE_S3_ACCESS_KEY_ID: ${{ secrets.RELEASE_S3_ACCESS_KEY_ID }}
+    RELEASE_S3_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_S3_SECRET_ACCESS_KEY }}
+    RELEASE_REQUIRE_R2: ${{ vars.RELEASE_REQUIRE_R2 }}
+  with:
+    command: validate-r2-config
+    tag: ${{ steps.meta.outputs.tag }}
+    app-prefix: cook
+
+- uses: YunLeFun/ylf/.github/actions/publish-android-r2@android-r2-v0.1.0
+  with:
+    command: generate-manifests
+    gradle-path: apps/android/app/build.gradle.kts
+    assets-dir: release-assets
+    tag: ${{ steps.meta.outputs.tag }}
+    repo: ${{ github.repository }}
+    app-prefix: cook
+    r2-meta-dir: ${{ steps.r2_config.outputs.r2_enabled == 'true' && 'r2-meta' || '' }}
+
+- if: steps.r2_config.outputs.r2_enabled == 'true'
+  uses: YunLeFun/ylf/.github/actions/publish-android-r2@android-r2-v0.1.0
+  env:
+    AWS_ACCESS_KEY_ID: ${{ secrets.RELEASE_S3_ACCESS_KEY_ID }}
+    AWS_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_S3_SECRET_ACCESS_KEY }}
+    AWS_DEFAULT_REGION: auto
+    AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+    AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+  with:
+    command: publish-r2
+    assets-dir: release-assets
+    manifest: r2-meta/android-latest.json
+    checksums: r2-meta/SHA256SUMS.txt
+    tag: ${{ steps.meta.outputs.tag }}
+    bucket: ${{ secrets.RELEASE_S3_BUCKET }}
+    endpoint: ${{ secrets.RELEASE_S3_ENDPOINT }}
+    app-prefix: cook
+```
+
 ## 发布
 
 ```bash
