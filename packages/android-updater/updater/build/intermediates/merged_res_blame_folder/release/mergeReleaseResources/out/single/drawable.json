@@ -1,0 +1,42 @@
+[
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/ic_call_answer_video.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/ic_call_answer_video.xml"
+    },
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/notification_icon_background.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/notification_icon_background.xml"
+    },
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/ic_call_decline_low.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/ic_call_decline_low.xml"
+    },
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/ic_call_answer_video_low.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/ic_call_answer_video_low.xml"
+    },
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/notification_bg.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/notification_bg.xml"
+    },
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/notification_tile_bg.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/notification_tile_bg.xml"
+    },
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/notification_bg_low.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/notification_bg_low.xml"
+    },
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/ic_call_decline.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/ic_call_decline.xml"
+    },
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/ic_call_answer_low.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/ic_call_answer_low.xml"
+    },
+    {
+        "merged": "fun.yunle.updater-release-9:/drawable/ic_call_answer.xml",
+        "source": "fun.yunle.updater-core-1.15.0-6:/drawable/ic_call_answer.xml"
+    }
+]

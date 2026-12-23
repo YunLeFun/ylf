@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="fun.yunle.updater" >
+
+    <uses-sdk android:minSdkVersion="26" />
+    <!-- REQUEST_INSTALL_PACKAGES is intentionally NOT declared here so store-channel hosts stay compliant. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+</manifest>

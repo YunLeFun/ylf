@@ -1,0 +1,4 @@
+fun.yunle.updater.test.updater-mergeDebugUnitTestResources-0 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/build/intermediates/incremental/debugUnitTest/mergeDebugUnitTestResources/merged.dir
+fun.yunle.updater.test.updater-mergeDebugUnitTestResources-1 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/build/intermediates/incremental/debugUnitTest/mergeDebugUnitTestResources/stripped.dir
+fun.yunle.updater.test.updater-debugUnitTest-2 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/build/intermediates/merged_res/debugUnitTest/mergeDebugUnitTestResources
+gradleHome-0 /Users/yunyou/.gradle

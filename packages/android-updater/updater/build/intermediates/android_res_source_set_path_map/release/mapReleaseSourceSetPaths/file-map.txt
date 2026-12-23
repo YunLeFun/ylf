@@ -1,0 +1,9 @@
+fun.yunle.updater-pngs-0 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/build/generated/res/pngs/release
+fun.yunle.updater-updated_navigation_xml-1 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/build/generated/updated_navigation_xml/release
+fun.yunle.updater-mergeReleaseResources-2 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+fun.yunle.updater-mergeReleaseResources-3 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+fun.yunle.updater-release-4 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/build/intermediates/merged_res/release/mergeReleaseResources
+fun.yunle.updater-release-5 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/build/intermediates/packaged_res/release/packageReleaseResources
+fun.yunle.updater-main-6 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/src/main/res
+fun.yunle.updater-release-7 /Users/yunyou/repos/github.com/YunLeFun/ylf/packages/android-updater/updater/src/release/res
+gradleHome-0 /Users/yunyou/.gradle
