@@ -16,17 +16,27 @@ SDK 源码在 [YunLeFun/ylf](https://github.com/YunLeFun/ylf) 按 MIT 许可维�
 
 现有 URL 构建 API 保持兼容。应用也可直接链接到
 `https://support.yunle.fun/contact?product=cook` 或
-`https://support.yunle.fun/feedback?product=cook`。支持 `www`、`cook`、`life`、`todo`、`play`、`yunbox`、`drive`、`cms`、`advjs`、`saier`。
+`https://support.yunle.fun/feedback?product=cook`。支持 `www`、`cook`、`life`、`todo`、`bot`、`play`、`yunbox`、`drive`、`cms`、`advjs`、`saier`。
 不要在 URL 放邮箱、令牌、订单正文或其他私密内容。
 
 ```ts
-import { buildSupportUrl } from '@yunlefun/support-client'
+import { buildSupportUrl, buildTrustSafetyReportUrl } from '@yunlefun/support-client'
 
 const url = buildSupportUrl({
   product: 'drive',
   intent: 'feedback',
   source: 'drive-web',
   context: { version: '1.0.0' },
+})
+
+const reportUrl = buildTrustSafetyReportUrl({
+  product: 'bot',
+  client: 'bot-web',
+  category: 'prohibited_content',
+  targetType: 'content',
+  targetId: 'msg_001',
+  evidenceType: 'content',
+  evidenceId: 'sess_001',
 })
 ```
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildSupportUrl,
+  buildTrustSafetyReportUrl,
   MAX_SUPPORT_URL_LENGTH,
   parseSupportUrl,
   SUPPORT_PROTOCOL_VERSION,
@@ -52,8 +53,8 @@ describe('support URL protocol', () => {
     })
   })
 
-  it('supports saier, life, and todo products', () => {
-    for (const product of ['saier', 'life', 'todo'] as const) {
+  it('supports saier, life, todo, and bot products', () => {
+    for (const product of ['saier', 'life', 'todo', 'bot'] as const) {
       const url = buildSupportUrl({
         intent: 'ticket',
         product,
@@ -66,6 +67,53 @@ describe('support URL protocol', () => {
         source: `${product}-web`,
       })
     }
+  })
+
+  it('builds validated trust-safety report URLs without leaking free-form text', () => {
+    const full = new URL(buildTrustSafetyReportUrl({
+      category: 'prohibited_content',
+      client: 'bot-web',
+      evidenceId: 'sess_01',
+      evidenceType: 'content',
+      product: 'bot',
+      targetId: 'msg_01',
+      targetType: 'content',
+    }))
+    expect(full.origin).toBe('https://support.yunle.fun')
+    expect(full.pathname).toBe('/trust-safety/report')
+    expect(Object.fromEntries(full.searchParams)).toEqual({
+      category: 'prohibited_content',
+      client: 'bot-web',
+      evidence: 'sess_01',
+      evidenceType: 'content',
+      product: 'bot',
+      target: 'msg_01',
+      targetType: 'content',
+    })
+
+    const minimal = new URL(buildTrustSafetyReportUrl({
+      category: 'prohibited_content',
+      product: 'bot',
+      targetId: 'msg_02',
+      targetType: 'content',
+    }))
+    expect(minimal.searchParams.has('evidence')).toBe(false)
+    expect(minimal.searchParams.has('evidenceType')).toBe(false)
+
+    expect(() => buildTrustSafetyReportUrl({
+      category: 'prohibited_content',
+      product: 'bot',
+      targetId: 'free form message body',
+      targetType: 'content',
+    })).toThrowError(SupportClientError)
+
+    expect(() => buildTrustSafetyReportUrl({
+      category: 'prohibited_content',
+      evidenceId: 'sess_01',
+      product: 'bot',
+      targetId: 'msg_01',
+      targetType: 'content',
+    })).toThrowError(SupportClientError)
   })
 
   it('rejects unknown products, intents, and future protocol versions', () => {

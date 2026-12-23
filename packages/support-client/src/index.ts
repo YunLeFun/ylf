@@ -5,7 +5,59 @@ export const SUPPORT_PROTOCOL_VERSION = '1' as const
 export const DEFAULT_SUPPORT_ORIGIN = 'https://support.yunle.fun' as const
 
 /** Product identifiers accepted by the first protocol version. */
-export const SUPPORT_PRODUCTS = ['www', 'cook', 'life', 'todo', 'play', 'yunbox', 'drive', 'cms', 'advjs', 'saier'] as const
+export const SUPPORT_PRODUCTS = ['www', 'cook', 'life', 'todo', 'bot', 'play', 'yunbox', 'drive', 'cms', 'advjs', 'saier'] as const
+
+/** Allowed report categories for the unified Trust & Safety intake form. */
+export const TRUST_SAFETY_REPORT_CATEGORIES = [
+  'cheating',
+  'harassment',
+  'prohibited_content',
+  'impersonation',
+  'other',
+] as const
+
+/** Allowed target types for the unified Trust & Safety intake form. */
+export const TRUST_SAFETY_REPORT_TARGET_TYPES = [
+  'user',
+  'room',
+  'game_session',
+  'content',
+] as const
+
+/** Allowed evidence types for the unified Trust & Safety intake form. */
+export const TRUST_SAFETY_EVIDENCE_TYPES = [
+  'room',
+  'game_session',
+  'request',
+  'content',
+] as const
+
+/** Category identifier recognized by the Trust & Safety report page. */
+export type TrustSafetyReportCategory = typeof TRUST_SAFETY_REPORT_CATEGORIES[number]
+
+/** Target entity type recognized by the Trust & Safety report page. */
+export type TrustSafetyReportTargetType = typeof TRUST_SAFETY_REPORT_TARGET_TYPES[number]
+
+/** Evidence reference type recognized by the Trust & Safety report page. */
+export type TrustSafetyEvidenceType = typeof TRUST_SAFETY_EVIDENCE_TYPES[number]
+
+/** Input for building a prefilled Trust & Safety report URL without message bodies or PII. */
+export interface TrustSafetyReportLinkInput {
+  /** Calling YunLeFun product. */
+  readonly product: SupportProduct
+  /** Optional calling client slug (for example, `bot-ios` or `bot-web`). */
+  readonly client?: string
+  /** Report category to preselect. */
+  readonly category: TrustSafetyReportCategory
+  /** Reported entity type. */
+  readonly targetType: TrustSafetyReportTargetType
+  /** Opaque identifier of the reported entity (never free-form text or PII). */
+  readonly targetId: string
+  /** Optional evidence reference type. */
+  readonly evidenceType?: TrustSafetyEvidenceType
+  /** Optional opaque evidence reference identifier. */
+  readonly evidenceId?: string
+}
 
 /** User intents accepted by the first protocol version. */
 export const SUPPORT_INTENTS = [
@@ -221,6 +273,60 @@ export function buildSupportUrl(input: unknown, options: SupportUrlOptions = {})
   const result = url.toString()
   if (result.length > MAX_SUPPORT_URL_LENGTH)
     throw new SupportClientError('INVALID_INPUT', 'Support URL exceeds the safe length limit')
+  return result
+}
+
+const SLUG_PATTERN = /^[a-z][a-z0-9-]{0,47}$/
+const ENTITY_ID_PATTERN = /^[A-Z0-9][\w-]{0,127}$/i
+
+/**
+ * Build a validated URL pointing to the unified Support Trust & Safety report form.
+ *
+ * Only opaque identifiers and controlled enum values are allowed so message bodies,
+ * emails, tokens, or other sensitive payloads can never leak into a URL.
+ */
+export function buildTrustSafetyReportUrl(
+  input: TrustSafetyReportLinkInput,
+  options: SupportUrlOptions = {},
+): string {
+  const product = parseRequiredProduct(input.product)
+  if (!(TRUST_SAFETY_REPORT_CATEGORIES as readonly string[]).includes(input.category))
+    throw new SupportClientError('INVALID_INPUT', 'Trust & Safety report category is not recognized')
+  if (!(TRUST_SAFETY_REPORT_TARGET_TYPES as readonly string[]).includes(input.targetType))
+    throw new SupportClientError('INVALID_INPUT', 'Trust & Safety report target type is not recognized')
+  const targetId = input.targetId.trim()
+  if (!ENTITY_ID_PATTERN.test(targetId))
+    throw new SupportClientError('INVALID_INPUT', 'Trust & Safety report target ID is invalid')
+
+  const origin = sanitizeOrigin(options.origin ?? DEFAULT_SUPPORT_ORIGIN)
+  const url = new URL('/trust-safety/report', origin)
+  url.searchParams.set('product', product)
+  if (input.client !== undefined) {
+    const client = input.client.trim()
+    if (!SLUG_PATTERN.test(client))
+      throw new SupportClientError('INVALID_INPUT', 'Trust & Safety client slug is invalid')
+    url.searchParams.set('client', client)
+  }
+  url.searchParams.set('category', input.category)
+  url.searchParams.set('targetType', input.targetType)
+  url.searchParams.set('target', targetId)
+
+  if (input.evidenceType !== undefined || input.evidenceId !== undefined) {
+    if (
+      input.evidenceType === undefined
+      || input.evidenceId === undefined
+      || !(TRUST_SAFETY_EVIDENCE_TYPES as readonly string[]).includes(input.evidenceType)
+      || !ENTITY_ID_PATTERN.test(input.evidenceId.trim())
+    ) {
+      throw new SupportClientError('INVALID_INPUT', 'Trust & Safety evidence reference is invalid')
+    }
+    url.searchParams.set('evidenceType', input.evidenceType)
+    url.searchParams.set('evidence', input.evidenceId.trim())
+  }
+
+  const result = url.toString()
+  if (result.length > MAX_SUPPORT_URL_LENGTH)
+    throw new SupportClientError('INVALID_INPUT', 'Trust & Safety report URL exceeds the safe length limit')
   return result
 }
 
