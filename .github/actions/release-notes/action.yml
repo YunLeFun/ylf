@@ -1,0 +1,169 @@
+name: Resolve and Merge Release Notes
+description: Read-only multi-platform release notes resolver from a single CHANGELOG.md (with git commit fallback) and managed release body merger.
+
+inputs:
+  command:
+    description: 'Command to run: resolve | merge-body'
+    required: false
+    default: resolve
+  platform:
+    description: Target platform (android | windows | ios | macos | web) for resolve
+    required: false
+    default: ''
+  tag:
+    description: Release tag (e.g. v0.1.8, windows-v0.3.5, macos-v1.0.3, web-v1.2.0)
+    required: false
+    default: ''
+  version:
+    description: Version string (e.g. 0.1.8, 1.0, 0.3.5.0)
+    required: false
+    default: ''
+  build:
+    description: Build number (iOS / macOS CURRENT_PROJECT_VERSION)
+    required: false
+    default: ''
+  ref:
+    description: Git ref to inspect when falling back to git log
+    required: false
+    default: HEAD
+  format:
+    description: 'Output format: markdown | plain'
+    required: false
+    default: markdown
+  changelog:
+    description: Path to CHANGELOG.md (relative to cwd)
+    required: false
+    default: CHANGELOG.md
+  config:
+    description: Optional path to release-notes JSON config (relative to cwd; defaults to .github/release-notes.json if present)
+    required: false
+    default: ''
+  cwd:
+    description: Working directory containing CHANGELOG.md and git history
+    required: false
+    default: .
+  override-notes:
+    description: Optional explicit release notes overriding CHANGELOG.md and git log
+    required: false
+    default: ''
+  max-length:
+    description: Optional maximum character length with line-safe truncation (e.g. 4000 for TestFlight)
+    required: false
+    default: ''
+  output:
+    description: Optional file path to write resolved notes or merged release body
+    required: false
+    default: ''
+  existing-file:
+    description: Existing GitHub Release body file for merge-body (missing file treated as empty)
+    required: false
+    default: ''
+  changelog-marker:
+    description: Managed block marker name to prepend for merge-body (e.g. android-changelog)
+    required: false
+    default: ''
+  changelog-file:
+    description: File containing changelog block content to prepend for merge-body
+    required: false
+    default: ''
+  assets-marker:
+    description: Managed block marker name to append for merge-body (e.g. android-assets)
+    required: false
+    default: ''
+  assets-file:
+    description: File containing assets block content to append for merge-body
+    required: false
+    default: ''
+
+outputs:
+  notes:
+    description: Resolved release notes text (emitted by resolve)
+    value: ${{ steps.run.outputs.notes }}
+  source:
+    description: Source used (override | changelog-version | changelog-unreleased | git-log | fallback)
+    value: ${{ steps.run.outputs.source }}
+  prev_tag:
+    description: Previous platform tag used for git log fallback (empty when resolved from changelog/override)
+    value: ${{ steps.run.outputs.prev_tag }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run release-notes
+      id: run
+      shell: bash
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_PLATFORM: ${{ inputs.platform }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_BUILD: ${{ inputs.build }}
+        INPUT_REF: ${{ inputs.ref }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_CHANGELOG: ${{ inputs.changelog }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_CWD: ${{ inputs.cwd }}
+        INPUT_OVERRIDE_NOTES: ${{ inputs.override-notes }}
+        INPUT_MAX_LENGTH: ${{ inputs.max-length }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_EXISTING_FILE: ${{ inputs.existing-file }}
+        INPUT_CHANGELOG_MARKER: ${{ inputs.changelog-marker }}
+        INPUT_CHANGELOG_FILE: ${{ inputs.changelog-file }}
+        INPUT_ASSETS_MARKER: ${{ inputs.assets-marker }}
+        INPUT_ASSETS_FILE: ${{ inputs.assets-file }}
+      run: |
+        set -euo pipefail
+        case "${INPUT_COMMAND}" in
+          resolve)
+            ARGS=(
+              --platform "${INPUT_PLATFORM}"
+              --format "${INPUT_FORMAT}"
+              --ref "${INPUT_REF}"
+              --changelog "${INPUT_CHANGELOG}"
+              --cwd "${INPUT_CWD}"
+              --github-output "${GITHUB_OUTPUT}"
+            )
+            if [ -n "${INPUT_TAG}" ]; then
+              ARGS+=(--tag "${INPUT_TAG}")
+            fi
+            if [ -n "${INPUT_VERSION}" ]; then
+              ARGS+=(--version "${INPUT_VERSION}")
+            fi
+            if [ -n "${INPUT_BUILD}" ]; then
+              ARGS+=(--build "${INPUT_BUILD}")
+            fi
+            if [ -n "${INPUT_CONFIG}" ]; then
+              ARGS+=(--config "${INPUT_CONFIG}")
+            fi
+            if [ -n "${INPUT_OVERRIDE_NOTES}" ]; then
+              ARGS+=(--override-notes "${INPUT_OVERRIDE_NOTES}")
+            fi
+            if [ -n "${INPUT_MAX_LENGTH}" ]; then
+              ARGS+=(--max-length "${INPUT_MAX_LENGTH}")
+            fi
+            if [ -n "${INPUT_OUTPUT}" ]; then
+              ARGS+=(--output "${INPUT_OUTPUT}")
+            fi
+            node "${GITHUB_ACTION_PATH}/release-notes.mjs" resolve "${ARGS[@]}"
+            ;;
+          merge-body)
+            ARGS=()
+            if [ -n "${INPUT_EXISTING_FILE}" ]; then
+              ARGS+=(--existing-file "${INPUT_EXISTING_FILE}")
+            fi
+            if [ -n "${INPUT_CHANGELOG_MARKER}" ] && [ -n "${INPUT_CHANGELOG_FILE}" ]; then
+              ARGS+=(--prepend-block "${INPUT_CHANGELOG_MARKER}=${INPUT_CHANGELOG_FILE}")
+            fi
+            if [ -n "${INPUT_ASSETS_MARKER}" ] && [ -n "${INPUT_ASSETS_FILE}" ]; then
+              ARGS+=(--append-block "${INPUT_ASSETS_MARKER}=${INPUT_ASSETS_FILE}")
+            fi
+            if [ -n "${INPUT_OUTPUT}" ]; then
+              ARGS+=(--output "${INPUT_OUTPUT}")
+            fi
+            node "${GITHUB_ACTION_PATH}/release-notes.mjs" merge-body "${ARGS[@]}"
+            ;;
+          *)
+            echo "Unsupported release-notes command: ${INPUT_COMMAND}" >&2
+            exit 1
+            ;;
+        esac
