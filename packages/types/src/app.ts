@@ -1,3 +1,5 @@
+import type { AppClientDownloads } from './client-downloads'
+
 /**
  * 应用信息
  */
@@ -36,6 +38,10 @@ export interface YlfAppInfo {
    * 应用网址（对齐 CloudBase apps 集合字段命名，原 url）
    */
   websiteUrl: string
+  /**
+   * 多端客户端下载配置（含可选 R2 releasePrefix）
+   */
+  clients?: AppClientDownloads
   /**
    * 应用描述
    */

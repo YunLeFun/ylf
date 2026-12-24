@@ -13,6 +13,7 @@ YunLeFun 的公共 SDK 与 CLI monorepo，统一维护 `@yunlefun/*` 包。各�
 | [`fun.yunle:auth`](packages/android-auth)                                 | Android OAuth 2.0 + PKCE 客户端与 KeyStore 会话状态机          |
 | [`fun.yunle:updater`](packages/android-updater)                           | Android 应用内更新检测、SHA-256 校验与系统安装器 SDK           |
 | [`publish-android-r2`](.github/actions/publish-android-r2)                | 可复用 Android APK 发布至 `dl.yunle.fun` (R2) Composite Action |
+| [`publish-release-r2`](.github/actions/publish-release-r2)                | 可复用多端安装包发布至 `dl.yunle.fun/<product>/clients-latest.json` (R2) Composite Action |
 | [`release-notes`](.github/actions/release-notes)                          | 多端单 `CHANGELOG.md` 只读解析与受管区块合并 Composite Action  |
 | [`Yunle.Auth` / `Yunle.Auth.WinUI`](packages/windows-auth)                | Windows (.NET 10) OAuth 2.0 + PKCE、DPAPI 与桌面 DPoP SDK      |
 | [`YunleSupportUI`](packages/apple-support)                                | iOS/macOS 推荐作品、反馈菜单与 TestFlight 指引                 |

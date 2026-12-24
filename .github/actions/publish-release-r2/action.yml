@@ -1,0 +1,144 @@
+name: Publish Multi-Platform Release to R2
+description: Validate R2 secrets, generate dual R2 and GitHub disaster-recovery manifests, and publish immutable multi-platform artifacts with per-platform ETag CAS merge to dl.yunle.fun/<product>/clients-latest.json.
+
+inputs:
+  command:
+    description: 'Command to run: validate-r2-config | generate-manifests | publish-github | publish-r2'
+    required: true
+  product:
+    description: Product prefix under dl.yunle.fun (e.g. pad, todo, saier)
+    required: true
+  platform:
+    description: Target platform (macos | windows | android | linux)
+    required: true
+  tag:
+    description: Platform-exclusive release tag (<platform>-vX.Y.Z)
+    required: true
+  version:
+    description: Optional explicit SemVer X.Y.Z (defaults to tag SemVer)
+    required: false
+    default: ''
+  version-code:
+    description: Required positive integer versionCode for Android releases
+    required: false
+    default: ''
+  minimum-version:
+    description: Optional minimum OS version label (e.g. "macOS 14.0+")
+    required: false
+    default: ''
+  assets-json:
+    description: Structured JSON array (or @path/to/file.json) of { id, kind, arch, label, fileName }
+    required: false
+    default: ''
+  assets-dir:
+    description: Directory containing release artifact files
+    required: false
+    default: ''
+  r2-meta-dir:
+    description: Output directory for R2 clients-<platform>.json and SHA256SUMS.txt
+    required: false
+    default: ''
+  repo:
+    description: Approved GitHub repository slug (YunLeFun/<repo> or YunYouJun/<repo>)
+    required: false
+    default: ''
+  title:
+    description: Release title (used by publish-github)
+    required: false
+    default: ''
+  notes:
+    description: Release notes (used by publish-github)
+    required: false
+    default: ''
+  github-manifest:
+    description: Path to generated GitHub disaster-recovery manifest clients-<platform>-github.json
+    required: false
+    default: ''
+  manifest:
+    description: Path to generated R2 clients-<platform>.json snapshot
+    required: false
+    default: ''
+  checksums:
+    description: Path to generated R2 SHA256SUMS.txt
+    required: false
+    default: ''
+  bucket:
+    description: S3/R2 bucket name
+    required: false
+    default: ''
+  endpoint:
+    description: S3/R2 endpoint URL
+    required: false
+    default: ''
+  region:
+    description: AWS region override (defaults to auto)
+    required: false
+    default: ''
+  public-base-url:
+    description: Public distribution base URL
+    required: false
+    default: https://dl.yunle.fun
+  skip-verify-public:
+    description: Skip public HEAD verification (true/false)
+    required: false
+    default: 'false'
+
+outputs:
+  r2_enabled:
+    description: Whether R2 publishing is enabled (emitted by validate-r2-config)
+    value: ${{ steps.run.outputs.r2_enabled }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run publish-release-r2
+      id: run
+      shell: bash
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_PRODUCT: ${{ inputs.product }}
+        INPUT_PLATFORM: ${{ inputs.platform }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_VERSION_CODE: ${{ inputs.version-code }}
+        INPUT_MINIMUM_VERSION: ${{ inputs.minimum-version }}
+        INPUT_ASSETS_JSON: ${{ inputs.assets-json }}
+        INPUT_ASSETS_DIR: ${{ inputs.assets-dir }}
+        INPUT_R2_META_DIR: ${{ inputs.r2-meta-dir }}
+        INPUT_REPO: ${{ inputs.repo }}
+        INPUT_TITLE: ${{ inputs.title }}
+        INPUT_NOTES: ${{ inputs.notes }}
+        INPUT_GITHUB_MANIFEST: ${{ inputs.github-manifest }}
+        INPUT_MANIFEST: ${{ inputs.manifest }}
+        INPUT_CHECKSUMS: ${{ inputs.checksums }}
+        INPUT_BUCKET: ${{ inputs.bucket }}
+        INPUT_ENDPOINT: ${{ inputs.endpoint }}
+        INPUT_REGION: ${{ inputs.region }}
+        INPUT_PUBLIC_BASE_URL: ${{ inputs.public-base-url }}
+        INPUT_SKIP_VERIFY_PUBLIC: ${{ inputs.skip-verify-public }}
+      run: |
+        set -euo pipefail
+        ARGS=(
+          "${INPUT_COMMAND}"
+          --product "${INPUT_PRODUCT}"
+          --platform "${INPUT_PLATFORM}"
+          --tag "${INPUT_TAG}"
+          --public-base-url "${INPUT_PUBLIC_BASE_URL}"
+        )
+        [[ -n "${INPUT_VERSION}" ]] && ARGS+=(--version "${INPUT_VERSION}")
+        [[ -n "${INPUT_VERSION_CODE}" ]] && ARGS+=(--version-code "${INPUT_VERSION_CODE}")
+        [[ -n "${INPUT_MINIMUM_VERSION}" ]] && ARGS+=(--minimum-version "${INPUT_MINIMUM_VERSION}")
+        [[ -n "${INPUT_ASSETS_JSON}" ]] && ARGS+=(--assets-json "${INPUT_ASSETS_JSON}")
+        [[ -n "${INPUT_ASSETS_DIR}" ]] && ARGS+=(--assets-dir "${INPUT_ASSETS_DIR}")
+        [[ -n "${INPUT_R2_META_DIR}" ]] && ARGS+=(--r2-meta-dir "${INPUT_R2_META_DIR}")
+        [[ -n "${INPUT_REPO}" ]] && ARGS+=(--repo "${INPUT_REPO}")
+        [[ -n "${INPUT_TITLE}" ]] && ARGS+=(--title "${INPUT_TITLE}")
+        [[ -n "${INPUT_NOTES}" ]] && ARGS+=(--notes "${INPUT_NOTES}")
+        [[ -n "${INPUT_GITHUB_MANIFEST}" ]] && ARGS+=(--github-manifest "${INPUT_GITHUB_MANIFEST}")
+        [[ -n "${INPUT_MANIFEST}" ]] && ARGS+=(--manifest "${INPUT_MANIFEST}")
+        [[ -n "${INPUT_CHECKSUMS}" ]] && ARGS+=(--checksums "${INPUT_CHECKSUMS}")
+        [[ -n "${INPUT_BUCKET}" ]] && ARGS+=(--bucket "${INPUT_BUCKET}")
+        [[ -n "${INPUT_ENDPOINT}" ]] && ARGS+=(--endpoint "${INPUT_ENDPOINT}")
+        [[ -n "${INPUT_REGION}" ]] && ARGS+=(--region "${INPUT_REGION}")
+        [[ "${INPUT_SKIP_VERIFY_PUBLIC}" == "true" ]] && ARGS+=(--skip-verify-public)
+        node "${GITHUB_ACTION_PATH}/publish-release-r2.mjs" "${ARGS[@]}"
