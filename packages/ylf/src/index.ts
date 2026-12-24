@@ -4,6 +4,7 @@ import 'dotenv/config'
 
 export * from './auth'
 export * from './pages'
+export * from './release'
 
 export async function main() {
   try {
