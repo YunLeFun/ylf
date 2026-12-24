@@ -39,7 +39,7 @@ function createMemoryS3() {
   let forceConflictCount = 0
   let onBeforePut: ((key: string, attempt: number) => Promise<void> | void) | null = null
   let putAttempt = 0
-  let omitEtagKeys = new Set<string>()
+  const omitEtagKeys = new Set<string>()
 
   const nextEtag = () => {
     seq += 1
@@ -543,7 +543,7 @@ describe('publish-release-r2', () => {
       notes: 'notes',
       assetsDir: fx.assetsDir,
       githubManifestPath: fx.generated.githubManifestPath,
-      ghRunner: async (args) => {
+      ghRunner: async (args: string[]) => {
         calls.push(args)
         if (args[1] === 'view')
           return { ok: false, message: 'release not found' }
@@ -563,7 +563,7 @@ describe('publish-release-r2', () => {
       repo: 'YunLeFun/pad',
       assetsDir: fx.assetsDir,
       githubManifestPath: fx.generated.githubManifestPath,
-      ghRunner: async (args) => {
+      ghRunner: async (args: string[]) => {
         uploadCalls.push(args)
         if (args[1] === 'view')
           return { ok: true, stdout: JSON.stringify({ assets: [{ name: 'YunPadWin-amd64.exe', size: 9 }] }) }

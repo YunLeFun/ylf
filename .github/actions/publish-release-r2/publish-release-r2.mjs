@@ -59,10 +59,10 @@ const PLATFORM_TAG_RE = {
   linux: /^linux-v(\d{1,5})\.(\d{1,5})\.(\d{1,5})$/,
 }
 const ASSET_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
-const FILE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+const FILE_NAME_RE = /^[A-Z0-9][\w.-]{0,127}$/i
 const SHA256_RE = /^[0-9a-f]{64}$/
 const MD5_ETAG_RE = /^[0-9a-f]{32}$/i
-const REPO_RE = /^([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)$/
+const REPO_RE = /^([\w.-]+)\/([\w.-]+)$/
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 const NOT_FOUND_RE = /\b404\b|Not Found|NoSuchKey|NotFound/i
 const PRECONDITION_FAILED_RE = /\b412\b|PreconditionFailed|ConditionalRequestConflict/i
@@ -228,13 +228,14 @@ function isPlainRecord(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-export function validatePlatformRelease(release, {
-  product,
-  platform,
-  source = 'r2',
-  publicBaseUrl = DEFAULT_PUBLIC_BASE_URL,
-  repo,
-}) {
+export function validatePlatformRelease(release, options) {
+  const {
+    product,
+    platform,
+    source = 'r2',
+    publicBaseUrl = DEFAULT_PUBLIC_BASE_URL,
+    repo,
+  } = options ?? {}
   assertProduct(product)
   assertPlatform(platform)
   if (!isPlainRecord(release))
@@ -353,7 +354,7 @@ export function validateClientsPointer(pointer, { product, publicBaseUrl = DEFAU
 export function arePlatformReleasesEquivalent(a, b) {
   if (!isPlainRecord(a) || !isPlainRecord(b))
     return false
-  const normalize = (r) => ({
+  const normalize = r => ({
     version: r.version,
     tag: r.tag,
     versionCode: r.versionCode ?? null,
@@ -379,15 +380,16 @@ export function arePlatformReleasesEquivalent(a, b) {
   return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b))
 }
 
-export async function validateR2Config({
-  product,
-  platform,
-  tag,
-  env = process.env,
-  fetchImpl,
-  publicBaseUrl = DEFAULT_PUBLIC_BASE_URL,
-  githubOutputPath,
-}) {
+export async function validateR2Config(options) {
+  const {
+    product,
+    platform,
+    tag,
+    env = process.env,
+    fetchImpl,
+    publicBaseUrl = DEFAULT_PUBLIC_BASE_URL,
+    githubOutputPath,
+  } = options ?? {}
   const normalizedProduct = assertProduct(product)
   const normalizedPlatform = assertPlatform(platform)
   parsePlatformTag(normalizedPlatform, tag)
@@ -455,20 +457,21 @@ export async function loadAssetsSpec(assetsJsonArg) {
   return parsed
 }
 
-export async function generateReleaseManifests({
-  product,
-  platform,
-  tag,
-  version,
-  versionCode,
-  minimumVersion,
-  repo,
-  assetsDir,
-  r2MetaDir,
-  assetsSpec,
-  publicBaseUrl = DEFAULT_PUBLIC_BASE_URL,
-  publishedAt = new Date().toISOString(),
-}) {
+export async function generateReleaseManifests(options) {
+  const {
+    product,
+    platform,
+    tag,
+    version,
+    versionCode,
+    minimumVersion,
+    repo,
+    assetsDir,
+    r2MetaDir,
+    assetsSpec,
+    publicBaseUrl = DEFAULT_PUBLIC_BASE_URL,
+    publishedAt = new Date().toISOString(),
+  } = options ?? {}
   const normalizedProduct = assertProduct(product)
   const normalizedPlatform = assertPlatform(platform)
   const parsedTag = parsePlatformTag(normalizedPlatform, tag)
@@ -519,7 +522,7 @@ export async function generateReleaseManifests({
     ? String(minimumVersion).trim()
     : undefined
 
-  const buildRelease = (basePrefix) => ({
+  const buildRelease = basePrefix => ({
     version: effectiveVersion,
     tag: parsedTag.tag,
     ...(parsedVersionCode !== undefined ? { versionCode: parsedVersionCode } : {}),
@@ -804,25 +807,26 @@ export function createAwsCliS3Adapter({ bucket, endpoint, region }) {
   }
 }
 
-export async function publishReleaseToS3({
-  product,
-  platform,
-  tag,
-  assetsDir,
-  manifestPath,
-  checksumsPath,
-  bucket,
-  endpoint,
-  region,
-  publicBaseUrl = DEFAULT_PUBLIC_BASE_URL,
-  verifyPublic = true,
-  maxVerifyAttempts = 6,
-  verifyDelayMs = 1500,
-  maxCasAttempts = MAX_CAS_ATTEMPTS,
-  s3: injectedS3,
-  fetchImpl,
-  now = () => new Date().toISOString(),
-}) {
+export async function publishReleaseToS3(options) {
+  const {
+    product,
+    platform,
+    tag,
+    assetsDir,
+    manifestPath,
+    checksumsPath,
+    bucket,
+    endpoint,
+    region,
+    publicBaseUrl = DEFAULT_PUBLIC_BASE_URL,
+    verifyPublic = true,
+    maxVerifyAttempts = 6,
+    verifyDelayMs = 1500,
+    maxCasAttempts = MAX_CAS_ATTEMPTS,
+    s3: injectedS3,
+    fetchImpl,
+    now = () => new Date().toISOString(),
+  } = options ?? {}
   const normalizedProduct = assertProduct(product)
   const normalizedPlatform = assertPlatform(platform)
   const parsedTag = parsePlatformTag(normalizedPlatform, tag)
@@ -1125,17 +1129,18 @@ function createGhCliRunner() {
   }
 }
 
-export async function publishGitHubRelease({
-  product,
-  platform,
-  tag,
-  repo,
-  title,
-  notes,
-  assetsDir,
-  githubManifestPath,
-  ghRunner = createGhCliRunner(),
-}) {
+export async function publishGitHubRelease(options) {
+  const {
+    product,
+    platform,
+    tag,
+    repo,
+    title,
+    notes,
+    assetsDir,
+    githubManifestPath,
+    ghRunner = createGhCliRunner(),
+  } = options ?? {}
   const normalizedProduct = assertProduct(product)
   const normalizedPlatform = assertPlatform(platform)
   const parsedTag = parsePlatformTag(normalizedPlatform, tag)
