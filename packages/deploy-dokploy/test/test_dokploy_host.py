@@ -395,6 +395,169 @@ class DokployHostTests(unittest.TestCase):
             self.assertIn('STAGE=test', cmd)
             self.assertEqual(mock_run.call_args.kwargs['input'], 'console.log(1)')
 
+    def test_history_audit_log_records_actor_and_outcomes_without_ticket(self):
+        rev = 'c' * 40
+        # Stage success must never persist ticket.
+        with patch.object(host, 'pull', side_effect=lambda _cfg, d: d.pop('ticket', None)):
+            host.stage(self.cfg, self.base, {
+                'digest': NEW_ID,
+                'imageId': NEW_ID,
+                'revision': rev,
+                'source': 'manual',
+                'actor': 'ai:codex',
+                'ticket': 'super-secret-ticket',
+            }, self.old)
+        candidate = json.loads((self.base / 'candidate.json').read_text())
+        self.assertEqual(candidate['actor'], 'ai:codex')
+        self.assertNotIn('ticket', candidate)
+
+        # Stage smoke failure must not leak env vars from subprocess exceptions.
+        secret_cmd = ['docker', 'run', '-e', 'API_SECRET=top-secret-env-value', 'img']
+        with patch.object(host, 'pull', side_effect=lambda _cfg, d: d.pop('ticket', None)), \
+                patch.object(host, 'smoke', side_effect=subprocess.CalledProcessError(1, secret_cmd)):
+            with self.assertRaises(subprocess.CalledProcessError):
+                host.stage(self.cfg, self.base, {
+                    'digest': NEW_ID,
+                    'imageId': NEW_ID,
+                    'revision': rev,
+                    'source': 'manual',
+                    'actor': 'human:yunyou',
+                    'ticket': 'another-secret',
+                }, self.old)
+
+        # Stage failure during docker tag must also be audited.
+        with patch.object(host, 'pull', side_effect=lambda _cfg, d: d.pop('ticket', None)), \
+                patch.object(host, 'docker', side_effect=RuntimeError('tag failed')):
+            with self.assertRaisesRegex(RuntimeError, 'tag failed'):
+                host.stage(self.cfg, self.base, {
+                    'digest': NEW_ID,
+                    'imageId': NEW_ID,
+                    'revision': rev,
+                    'source': 'manual',
+                    'actor': 'human:yunyou',
+                }, self.old)
+
+        # Promote success + rollback success (restore fixture candidate matching _fake_docker).
+        host.save(self.base, 'candidate.json', dict(self.new, previous=self.old, source='cnb', provenance='cnb-verified', revision=rev))
+        host.switch(self.cfg, self.base, dict(self.request, actor='ai:codex'), self.old, PLAY_RAW, self.cfg['envFiles'])
+        active = json.loads((self.base / 'active.json').read_text())
+        self.assertEqual(active['actor'], 'ai:codex')
+        self.assertEqual(active['originSource'], 'cnb')
+        self.assertEqual(active['revision'], rev)
+
+        # Rollback succeeds (verify rollback.json preserves previous active metadata).
+        self.deploy.return_value = self.old
+        with patch.object(host, 'live', return_value=(self.new, self.expected_raw, self.cfg['envFiles'])):
+            host.switch(self.cfg, self.base, dict(action='rollback', confirm=OLD_ID, actor='human:yunyou'), self.new, self.expected_raw, self.cfg['envFiles'])
+        rb = json.loads((self.base / 'rollback.json').read_text())
+        self.assertEqual(rb.get('source'), 'cnb')
+        self.assertEqual(rb.get('revision'), rev)
+
+        # Pre-deployment switch failure (smoke) records failed without invoking deploy().
+        self.deploy.reset_mock()
+        with patch.object(host, 'smoke', side_effect=RuntimeError('Smoke timeout')):
+            with self.assertRaisesRegex(RuntimeError, 'Smoke timeout'):
+                host.switch(self.cfg, self.base, dict(self.request, actor='ai:codex'), self.old, PLAY_RAW, self.cfg['envFiles'])
+        self.deploy.assert_not_called()
+
+        # Failed promote with automatic rollback records rolled_back.
+        self.deploy.reset_mock()
+        self.deploy.side_effect = [RuntimeError('probe failed'), self.old]
+        with patch.object(host, 'dokploy', side_effect=lambda _cid: {
+            'composeFile': self.expected_raw,
+            'composeStatus': 'error',
+            'deployments': [{'title': self.deploy.call_args_list[0].kwargs['title'], 'status': 'error'}],
+        }):
+            with self.assertRaisesRegex(RuntimeError, 'probe failed'):
+                host.switch(self.cfg, self.base, dict(self.request, actor='ai:codex'), self.old, PLAY_RAW, self.cfg['envFiles'])
+
+        # Ambiguous Dokploy state records ambiguous.
+        self.deploy.reset_mock()
+        self.deploy.side_effect = RuntimeError('network drop')
+        with patch.object(host, 'dokploy', return_value={'composeFile': PLAY_RAW, 'composeStatus': 'running', 'deployments': []}):
+            with self.assertRaisesRegex(RuntimeError, 'network drop'):
+                host.switch(self.cfg, self.base, dict(self.request, actor='ai:codex'), self.old, PLAY_RAW, self.cfg['envFiles'])
+
+        # Secondary failure while querying Dokploy during recovery must still record ambiguous.
+        (self.base / 'pending.json').unlink(missing_ok=True)
+        self.deploy.reset_mock()
+        self.deploy.side_effect = RuntimeError('deploy timeout')
+        with patch.object(host, 'dokploy', side_effect=RuntimeError('dokploy unreachable')):
+            with self.assertRaisesRegex(RuntimeError, 'dokploy unreachable'):
+                host.switch(self.cfg, self.base, dict(self.request, actor='ai:codex'), self.old, PLAY_RAW, self.cfg['envFiles'])
+
+        # Audit write failure on success path must NOT turn a completed deployment into an error.
+        (self.base / 'pending.json').unlink(missing_ok=True)
+        self.deploy.reset_mock()
+        self.deploy.side_effect = None
+        self.deploy.return_value = self.new
+        stderr_buf = io.StringIO()
+        with patch.object(host, '_append_history', side_effect=OSError(28, 'No space left')), \
+                patch('sys.stderr', stderr_buf):
+            host.switch(self.cfg, self.base, dict(self.request, actor='ai:codex'), self.old, PLAY_RAW, self.cfg['envFiles'])
+        self.assertIn('Warning: failed to write release audit history (os_error_28)', stderr_buf.getvalue())
+
+        raw_history = (self.base / 'history.jsonl').read_text(encoding='utf-8')
+        self.assertNotIn('super-secret-ticket', raw_history)
+        self.assertNotIn('another-secret', raw_history)
+        self.assertNotIn('top-secret-env-value', raw_history)
+        entries = [json.loads(line) for line in raw_history.splitlines() if line.strip()]
+        self.assertEqual(
+            [(e['action'], e['outcome'], e['actor']) for e in entries],
+            [
+                ('stage', 'ok', 'ai:codex'),
+                ('stage', 'failed', 'human:yunyou'),
+                ('stage', 'failed', 'human:yunyou'),
+                ('promote', 'ok', 'ai:codex'),
+                ('rollback', 'ok', 'human:yunyou'),
+                ('promote', 'failed', 'ai:codex'),
+                ('promote', 'rolled_back', 'ai:codex'),
+                ('promote', 'ambiguous', 'ai:codex'),
+                ('promote', 'ambiguous', 'ai:codex'),
+            ],
+        )
+        self.assertEqual(entries[1]['error'], 'command_exit_1')
+        self.assertEqual(entries[5]['error'], 'smoke_timeout')
+
+    def test_invalid_actor_rejected_and_status_prints_last_release(self):
+        with self.assertRaisesRegex(RuntimeError, 'Invalid actor'):
+            host.stage(self.cfg, self.base, {'actor': 'bad actor!'}, self.old)
+        with self.assertRaisesRegex(RuntimeError, 'Invalid actor'):
+            host.switch(self.cfg, self.base, {'action': 'promote', 'confirm': NEW_ID, 'actor': 'bad\nactor'}, self.old, PLAY_RAW, self.cfg['envFiles'])
+        self.deploy.assert_not_called()
+
+        self.assertIsNone(host._read_last_history(self.base))
+        # Interrupted line without trailing newline must not swallow the next valid record.
+        history_file = self.base / 'history.jsonl'
+        with history_file.open('w', encoding='utf-8') as f:
+            f.write('{"truncated":')
+        history_file.chmod(0o644)
+        host._append_history(self.base, {
+            'action': 'promote',
+            'outcome': 'ok',
+            'service': 'play',
+            'actor': 'ai:codex',
+            'to': {'ref': self.new['ref'], 'imageId': NEW_ID},
+        })
+        last = host._read_last_history(self.base)
+        self.assertEqual(last['actor'], 'ai:codex')
+        with (self.base / 'history.jsonl').open('a', encoding='utf-8') as f:
+            f.write('{corrupt json\n')
+            f.write('{"unrelated": true}\n')
+        last = host._read_last_history(self.base)
+        self.assertEqual(last['actor'], 'ai:codex')
+        self.assertEqual((self.base / 'history.jsonl').stat().st_mode & 0o777, 0o600)
+
+        buf = io.StringIO()
+        lock_file = self.base / 'lock'
+        with patch.object(host, 'open', side_effect=lambda *_a, **_k: open(lock_file, 'a'), create=True), \
+                patch.object(host.fcntl, 'flock'), \
+                patch.object(host, 'run_probes'), \
+                patch('sys.stdout', buf):
+            host.main({'action': 'status', 'config': self.cfg})
+        self.assertIn('LastRelease:', buf.getvalue())
+        self.assertIn('actor=ai:codex', buf.getvalue())
+
 
 if __name__ == '__main__':
     unittest.main()

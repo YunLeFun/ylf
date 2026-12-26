@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { createDokployRemote, defineConfig } from '../src/index.ts'
+import { createDokployRemote, createNodeSmokeSpec, defineConfig, extractNodeSmoke } from '../src/index.ts'
 
 const cli = fileURLToPath(new URL('../bin/index.mjs', import.meta.url))
 const rev = 'a'.repeat(40)
@@ -190,4 +190,104 @@ cat > "${captureStdin}"
   const cnbPayload = JSON.parse(readFileSync(captureStdin, 'utf8'))
   assert.equal(cnbPayload.source, 'cnb')
   assert.equal(cnbPayload.provenance, 'cnb-verified')
+})
+
+test('extracts Node smoke scripts and builds smoke specs', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'dokploy-smoke-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  const scriptPath = join(root, 'smoke.sh')
+  writeFileSync(scriptPath, '#!/bin/sh\nnode --input-type=module - <<\'JS\'\nconsole.log("ok")\nJS\n')
+  assert.equal(extractNodeSmoke(scriptPath), 'console.log("ok")')
+
+  const spec = createNodeSmokeSpec(scriptPath, { memory: '256m', cpus: '1', timeoutSeconds: 30, env: { FOO: 'bar' } })
+  assert.deepEqual(spec, {
+    mode: 'exec',
+    command: ['node', '--input-type=module', '-'],
+    stdinScript: 'console.log("ok")',
+    env: { FOO: 'bar' },
+    memory: '256m',
+    cpus: '1',
+    timeoutSeconds: 30,
+  })
+  defineConfig({ services: { api: validService({ smoke: spec }) } })
+
+  const customPath = join(root, 'custom.sh')
+  writeFileSync(customPath, 'node - <<CUSTOM\nconst x = 1\nCUSTOM\n')
+  assert.equal(extractNodeSmoke(customPath, 'CUSTOM'), 'const x = 1')
+
+  const emptyPath = join(root, 'empty.sh')
+  writeFileSync(emptyPath, 'node - <<\'JS\'\n   \nJS\n')
+  assert.throws(() => extractNodeSmoke(emptyPath), /Missing JS smoke block/)
+  assert.throws(() => extractNodeSmoke(scriptPath, 'bad;delim'), /非法 heredoc 分隔符/)
+
+  const multiPath = join(root, 'multi.sh')
+  writeFileSync(multiPath, 'node - <<\'JS\'\nconsole.log(1)\nJS\nnode - <<\'JS\'\nconsole.log(2)\nJS\n')
+  assert.throws(() => extractNodeSmoke(multiPath), /Multiple JS smoke blocks/)
+
+  const nonNodePath = join(root, 'setup.sh')
+  writeFileSync(nonNodePath, 'cat <<\'JS\'\nsetup text\nJS\n')
+  assert.throws(() => extractNodeSmoke(nonNodePath), /not attached to a node invocation/)
+
+  const redirectNodePath = join(root, 'redirect.sh')
+  writeFileSync(redirectNodePath, 'cat > node-smoke.js <<\'JS\'\nexport const x = 1\nJS\n')
+  assert.throws(() => extractNodeSmoke(redirectNodePath), /not attached to a node invocation/)
+
+  const spacedOpenerPath = join(root, 'spaced.sh')
+  writeFileSync(spacedOpenerPath, 'node - << \'JS\'\nconsole.log("spaced")\nJS\n')
+  assert.equal(extractNodeSmoke(spacedOpenerPath), 'console.log("spaced")')
+
+  const trailingSpaceEndPath = join(root, 'trailing.sh')
+  writeFileSync(trailingSpaceEndPath, 'node - <<\'JS\'\nconsole.log(1)\nJS \nconsole.log(2)\n')
+  assert.throws(() => extractNodeSmoke(trailingSpaceEndPath), /Missing JS smoke block/)
+})
+
+test('validates and forwards --actor and DEPLOY_ACTOR on mutating CLI actions', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'dokploy-actor-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  const binDir = join(root, 'bin')
+  mkdirSync(binDir)
+  const captureStdin = join(root, 'ssh-stdin.json')
+  writeFileSync(join(binDir, 'ssh'), `#!/bin/sh\ncat > "${captureStdin}"\n`, { mode: 0o700 })
+  writeFileSync(
+    join(root, 'dokploy.config.ts'),
+    `export default {
+  host: 'test-prod',
+  services: {
+    api: {
+      composeId: 'compose-123',
+      appName: 'yunlefun-test-app',
+      composeServices: ['api'],
+      localRepo: 'yunlefun/test',
+      remoteRepo: 'docker.cnb.cool/yunlefun/test',
+      stateDir: '/etc/yunlefun/test/releases/dokploy',
+      lockName: 'test',
+    },
+  },
+}
+`,
+  )
+
+  const env = { ...process.env, PATH: `${binDir}:/usr/bin:/bin`, DEPLOY_ACTOR: 'env:operator' }
+
+  const badStatus = spawnSync(process.execPath, [cli, 'status', 'api', '--actor', 'ai:codex'], { cwd: root, env, encoding: 'utf8' })
+  assert.equal(badStatus.status, 1)
+  assert.match(badStatus.stderr, /--actor 仅允许/)
+
+  const badActor = spawnSync(process.execPath, [cli, 'promote', 'api', '--confirm', imageId, '--actor', 'bad actor!'], { cwd: root, env, encoding: 'utf8' })
+  assert.equal(badActor.status, 1)
+  assert.match(badActor.stderr, /非法 --actor/)
+
+  const envPromote = spawnSync(process.execPath, [cli, 'promote', 'api', '--confirm', imageId], { cwd: root, env, encoding: 'utf8' })
+  assert.equal(envPromote.status, 0, envPromote.stderr)
+  assert.equal(JSON.parse(readFileSync(captureStdin, 'utf8')).actor, 'env:operator')
+
+  const cliStage = spawnSync(
+    process.execPath,
+    [cli, 'stage', 'api', '--digest', digest, '--image-id', imageId, '--revision', rev, '--actor', 'ai:codex'],
+    { cwd: root, env, encoding: 'utf8' },
+  )
+  assert.equal(cliStage.status, 0, cliStage.stderr)
+  assert.equal(JSON.parse(readFileSync(captureStdin, 'utf8')).actor, 'ai:codex')
 })

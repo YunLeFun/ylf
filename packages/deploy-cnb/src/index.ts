@@ -5,19 +5,22 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { build } from './build.ts'
-import { defineCnbConfig } from './config.ts'
+import { createPnpmMonorepoInputs, defineCnbConfig, PNPM_MONOREPO_BASE_INPUTS } from './config.ts'
 import { candidate, pull } from './registry.ts'
 import { api, check, digestPattern, git, registry } from './shared.ts'
 import { context, snapshot, verifyRepo } from './snapshot.ts'
 
-export { defineCnbConfig as defineConfig }
-export type { CnbConfig, CnbRemote, CnbRemoteAction, CnbService, CnbStagePayload, CnbSwitchPayload } from './config.ts'
+const actorPattern = /^[\w.:@/-]{1,64}$/
+
+export { createPnpmMonorepoInputs, defineCnbConfig as defineConfig, PNPM_MONOREPO_BASE_INPUTS }
+export type { CnbConfig, CnbRemote, CnbRemoteAction, CnbService, CnbStagePayload, CnbSwitchPayload, PnpmMonorepoInputsOptions } from './config.ts'
 
 export async function runCnb(args: string[]) {
   const { positionals, values } = parseArgs({
     args,
     allowPositionals: true,
     options: {
+      'actor': { type: 'string' },
       'free-only': { type: 'boolean' },
       'repo-id': { type: 'string' },
       'confirm': { type: 'string' },
@@ -31,6 +34,8 @@ export async function runCnb(args: string[]) {
   check(action === 'prepare' || (!values['free-only'] && values['repo-id'] === undefined && !values['force-rebuild']), '构建参数仅允许用于 prepare')
   check(switching || values.confirm === undefined, '--confirm 仅允许用于 promote 或 rollback')
   check(!switching || digestPattern.test(values.confirm ?? ''), '请确认完整目标镜像 ID')
+  check(['prepare', 'promote', 'rollback'].includes(action) || values.actor === undefined, '--actor 仅允许用于 prepare、promote 或 rollback')
+  check(values.actor === undefined || actorPattern.test(values.actor), '非法 --actor')
   if (action === 'prepare')
     check(values['free-only'], '先核对 CNB 组织预算未绑定及免费用量，再传 --free-only')
   const config = await import(pathToFileURL(resolve('cnb.config.ts')).href)
@@ -39,7 +44,10 @@ export async function runCnb(args: string[]) {
   const service = services[name]
   if (action !== 'preview' && action !== 'prepare') {
     check(service.remote && (action === 'status' || action === 'promote' || action === 'rollback'), '不支持此操作')
-    await service.remote(action, { confirm: values.confirm })
+    await service.remote(action, {
+      confirm: values.confirm,
+      ...(values.actor !== undefined ? { actor: values.actor } : {}),
+    })
     return
   }
   const id = service.repoId ?? values['repo-id'] ?? ''
@@ -67,7 +75,17 @@ export async function runCnb(args: string[]) {
     const result = api('registries', 'list-package-tags', '--slug', repo, '--type', 'docker', '--name', repo.split('/')[1], '--tag-name', `candidate-${rev}`)
     const digest = candidate(result.docker, rev, sha, sn)
     const verified = await pull(repo, id, dir, digest)
-    await service.remote?.('stage', { registry, repo, remoteImage: `${registry}/${repo}`, revision: rev, snapshot: sha, build: sn, digest, ...verified })
+    await service.remote?.('stage', {
+      registry,
+      repo,
+      remoteImage: `${registry}/${repo}`,
+      revision: rev,
+      snapshot: sha,
+      build: sn,
+      digest,
+      ...verified,
+      ...(values.actor !== undefined ? { actor: values.actor } : {}),
+    })
     console.log(`${registry}/${repo}@${digest}`)
   }
   finally {

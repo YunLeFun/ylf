@@ -9,7 +9,7 @@ import process from 'node:process'
 import { test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from '../src/build.ts'
-import { defineCnbConfig } from '../src/config.ts'
+import { createPnpmMonorepoInputs, defineCnbConfig } from '../src/config.ts'
 import { candidate, verifyManifest, verifyTicket } from '../src/registry.ts'
 import { parseResponse } from '../src/shared.ts'
 import { context, snapshot, verifyRepo, writePayload } from '../src/snapshot.ts'
@@ -272,4 +272,70 @@ test('context verifies committed smoke and context scripts and enables BuildKit'
 
   writeFileSync(join(root, 'scripts/ctx.sh'), 'echo tampered\n')
   assert.throws(() => context(svc, head, mkdtempSync(join(root, 'dirty2-'))))
+})
+
+test('builds deduplicated pnpm monorepo inputs and validates paths', () => {
+  assert.deepEqual(createPnpmMonorepoInputs(), ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'])
+  assert.deepEqual(
+    createPnpmMonorepoInputs({
+      npmrc: true,
+      dockerignore: true,
+      nodeVersion: true,
+      tsconfig: ['tsconfig.base.json', 'tsconfig.json'],
+      extra: ['package.json', 'apps/server/src', 'apps/server/src'],
+    }),
+    [
+      'package.json',
+      'pnpm-workspace.yaml',
+      'pnpm-lock.yaml',
+      '.npmrc',
+      '.dockerignore',
+      '.node-version',
+      'tsconfig.base.json',
+      'tsconfig.json',
+      'apps/server/src',
+    ],
+  )
+  assert.throws(() => createPnpmMonorepoInputs({ extra: ['/abs'] }), /非法构建白名单路径/)
+  assert.throws(() => createPnpmMonorepoInputs({ tsconfig: '../escape.json' }), /非法构建白名单路径/)
+})
+
+test('validates and forwards --actor to remote callback on promote and rollback', (t) => {
+  const { root } = fixture(t)
+  const capture = join(root, 'remote-call.json')
+  writeFileSync(
+    join(root, 'cnb.config.ts'),
+    `import { writeFileSync } from 'node:fs'
+export default {
+  github: 'test',
+  services: {
+    server: {
+      repo: 'yunlefun/test',
+      dockerfile: 'Dockerfile',
+      smoke: 'scripts/smoke.sh',
+      inputs: ['package.json'],
+      remote(action, data) {
+        writeFileSync(${JSON.stringify(capture)}, JSON.stringify({ action, data }))
+      },
+    },
+  },
+}
+`,
+  )
+  const confirm = `sha256:${'d'.repeat(64)}`
+
+  const badPreview = spawnSync(process.execPath, [cli, 'preview', 'server', '--actor', 'ai:codex'], { cwd: root, encoding: 'utf8' })
+  assert.equal(badPreview.status, 1)
+  assert.match(badPreview.stderr, /--actor 仅允许/)
+
+  const badActor = spawnSync(process.execPath, [cli, 'promote', 'server', '--confirm', confirm, '--actor', 'bad actor!'], { cwd: root, encoding: 'utf8' })
+  assert.equal(badActor.status, 1)
+  assert.match(badActor.stderr, /非法 --actor/)
+
+  const promote = spawnSync(process.execPath, [cli, 'promote', 'server', '--confirm', confirm, '--actor', 'ai:codex'], { cwd: root, encoding: 'utf8' })
+  assert.equal(promote.status, 0, promote.stderr)
+  assert.deepEqual(JSON.parse(readFileSync(capture, 'utf8')), {
+    action: 'promote',
+    data: { confirm, actor: 'ai:codex' },
+  })
 })

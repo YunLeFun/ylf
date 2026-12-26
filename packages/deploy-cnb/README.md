@@ -13,7 +13,7 @@ Create a trusted `cnb.config.ts` in the service repository root. The CLI execute
 this file. Only use a repository and scripts you have reviewed.
 
 ```ts
-import { defineConfig } from '@yunlefun/deploy-cnb'
+import { createPnpmMonorepoInputs, defineConfig } from '@yunlefun/deploy-cnb'
 
 export default defineConfig({
   github: 'api',
@@ -21,7 +21,11 @@ export default defineConfig({
     storage: {
       repo: 'yunlefun/api-storage',
       dockerfile: 'services/storage/Dockerfile',
-      inputs: ['package.json', 'pnpm-lock.yaml', 'services/storage/src'],
+      inputs: createPnpmMonorepoInputs({
+        npmrc: true,
+        dockerignore: true,
+        extra: ['services/storage/src'],
+      }),
       smoke: 'scripts/cnb/storage.sh',
     },
   },
@@ -46,4 +50,5 @@ or `rollback`. During `prepare`, `remote('stage', ...)` receives `registry`,
 the short-lived pull `ticket`. Running `status`, `promote`, or `rollback` does
 not require `repoId`, while `prepare` always validates a pinned `repoId` or
 `--repo-id`. Never log the short-lived pull ticket. Switching requires
-`--confirm sha256:<full-image-id>`.
+`--confirm sha256:<full-image-id>`. Pass `--actor <label>` on `prepare`,
+`promote`, or `rollback` to forward actor metadata to the remote host.

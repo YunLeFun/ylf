@@ -4,6 +4,7 @@ import process from 'node:process'
 export const digestPattern = /^sha256:[a-f0-9]{64}$/
 export const revisionPattern = /^[a-f0-9]{40}$/
 export const slugPattern = /^[a-z0-9-]+$/
+export const actorPattern = /^[\w.:@/-]{1,64}$/
 export const containerNamePattern = /^[\w.-]+$/
 export const hostPattern = /^[\w.-]+$/
 export const repoPattern = /^[a-z0-9.-]+\/[a-z0-9._-]+$/

@@ -25,12 +25,16 @@ export interface CnbStagePayload {
   imageId: string
   /** Short-lived read-only registry pull token. */
   ticket: string
+  /** Optional actor identifier recorded in host release history. */
+  actor?: string
 }
 
 /** Payload passed when running `status`, `promote`, or `rollback` on a remote host. */
 export interface CnbSwitchPayload {
   /** Full target image ID required by `promote` and `rollback`. */
   confirm?: string
+  /** Optional actor identifier recorded in host release history. */
+  actor?: string
 }
 
 /** Callback invoked by `deploy-cnb` to interact with a host deployment layer. */
@@ -54,7 +58,56 @@ export interface CnbConfig {
   services: Record<string, CnbService>
 }
 
+/** Base tracked manifest files shared by pnpm monorepo CNB build contexts. */
+export const PNPM_MONOREPO_BASE_INPUTS = ['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'] as const
+
+/** Options for composing a validated pnpm monorepo CNB `inputs` whitelist. */
+export interface PnpmMonorepoInputsOptions {
+  /** Include committed root `.npmrc` (defaults to `false`). */
+  npmrc?: boolean
+  /** Include committed root `.dockerignore` (defaults to `false`). */
+  dockerignore?: boolean
+  /** Include committed root `.node-version` (defaults to `false`). */
+  nodeVersion?: boolean
+  /** Optional root tsconfig path(s) such as `'tsconfig.base.json'` or `'tsconfig.json'`. */
+  tsconfig?: string | string[]
+  /** Service-specific tracked files, globs, or directories. */
+  extra?: string[]
+}
+
 const validPath = (path: string) => typeof path === 'string' && path.length > 0 && !path.startsWith('/') && !path.split('/').includes('..')
+
+/**
+ * Build a deduplicated, validated CNB `inputs` whitelist for a pnpm monorepo service.
+ *
+ * @param options - Optional root config files and service-specific input paths
+ * @returns Ordered, unique list of relative repository paths
+ */
+export function createPnpmMonorepoInputs(options: PnpmMonorepoInputsOptions = {}): string[] {
+  const tsconfigPaths = options.tsconfig === undefined
+    ? []
+    : (Array.isArray(options.tsconfig) ? options.tsconfig : [options.tsconfig])
+
+  const candidates = [
+    ...PNPM_MONOREPO_BASE_INPUTS,
+    ...(options.npmrc ? ['.npmrc'] : []),
+    ...(options.dockerignore ? ['.dockerignore'] : []),
+    ...(options.nodeVersion ? ['.node-version'] : []),
+    ...tsconfigPaths,
+    ...(options.extra ?? []),
+  ]
+
+  const result: string[] = []
+  const seen = new Set<string>()
+  for (const path of candidates) {
+    check(validPath(path), `非法构建白名单路径: ${path}`)
+    if (!seen.has(path)) {
+      seen.add(path)
+      result.push(path)
+    }
+  }
+  return result
+}
 
 /**
  * Validate and return a typed `cnb.config.ts` configuration object.

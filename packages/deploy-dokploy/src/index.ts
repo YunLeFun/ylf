@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { defineDokployConfig } from './config.ts'
 import { invokeDokployHost } from './runner.ts'
-import { check, digestPattern, remoteRepoPattern, revisionPattern, slugPattern, tagRefPattern } from './shared.ts'
+import { actorPattern, check, digestPattern, remoteRepoPattern, revisionPattern, slugPattern, tagRefPattern } from './shared.ts'
 
 export { defineDokployConfig as defineConfig, defineDokployConfig }
 export type {
@@ -18,6 +18,8 @@ export type {
 } from './config.ts'
 export { createDokployRemote, invokeDokployHost } from './runner.ts'
 export type { DokployAction, DokployHostDefaults } from './runner.ts'
+export { createNodeSmokeSpec, extractNodeSmoke } from './smoke.ts'
+export type { NodeSmokeSpecOptions } from './smoke.ts'
 
 /**
  * Run the `deploy-dokploy` CLI with the provided argv tail.
@@ -29,6 +31,7 @@ export async function runDokploy(args: string[]): Promise<void> {
     args,
     allowPositionals: true,
     options: {
+      'actor': { type: 'string' },
       'confirm': { type: 'string' },
       'digest': { type: 'string' },
       'image-id': { type: 'string' },
@@ -61,6 +64,8 @@ export async function runDokploy(args: string[]): Promise<void> {
   check(switching || values.confirm === undefined, '--confirm 仅允许用于 promote 或 rollback')
   check(!switching || digestPattern.test(values.confirm ?? ''), '请确认完整目标镜像 ID')
   check(staging || !stageFlagUsed, '镜像参数仅允许用于 stage')
+  check(action !== 'status' || values.actor === undefined, '--actor 仅允许用于 stage、promote 或 rollback')
+  check(values.actor === undefined || actorPattern.test(values.actor), '非法 --actor')
 
   let stageData: Record<string, unknown> = {}
   if (staging) {
@@ -89,6 +94,7 @@ export async function runDokploy(args: string[]): Promise<void> {
       remoteImage: values['remote-image'],
       localRef: values['local-ref'],
       ticket,
+      actor: values.actor,
       build: values.build,
       snapshot: values.snapshot,
     }).filter(([, v]) => v !== undefined))
@@ -107,7 +113,10 @@ export async function runDokploy(args: string[]): Promise<void> {
     return
   }
   if (switching) {
-    invokeDokployHost(service, action, { confirm: values.confirm }, config)
+    invokeDokployHost(service, action, {
+      confirm: values.confirm,
+      ...(values.actor !== undefined ? { actor: values.actor } : {}),
+    }, config)
     return
   }
   invokeDokployHost(service, 'stage', stageData, config)

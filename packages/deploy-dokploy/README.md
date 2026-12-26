@@ -38,9 +38,31 @@ pnpm exec deploy-dokploy stage main-api \
   --image-id sha256:<64-hex> \
   --revision <40-hex> \
   --remote-image docker.cnb.cool/yunlefun/main-api \
-  --registry-token-env REGISTRY_PULL_TOKEN
-pnpm exec deploy-dokploy promote main-api --confirm sha256:<image-id>
+  --registry-token-env REGISTRY_PULL_TOKEN \
+  --actor ai:codex
+pnpm exec deploy-dokploy promote main-api --confirm sha256:<image-id> --actor ai:codex
 pnpm exec deploy-dokploy rollback main-api --confirm sha256:<image-id>
+```
+
+Mutating actions accept `--actor <label>` (or `DEPLOY_ACTOR` env var) and append
+an allowlisted audit record (without pull tickets or env secrets) to
+`<stateDir>/history.jsonl` with mode `0600`. `status` prints the latest valid
+entry as `LastRelease:`.
+
+For shell smoke scripts containing a Node.js heredoc (`<<'JS' ... JS`), reuse
+`createNodeSmokeSpec` or `extractNodeSmoke`:
+
+```ts
+import { createNodeSmokeSpec, defineConfig } from '@yunlefun/deploy-dokploy'
+
+export default defineConfig({
+  services: {
+    'main-api': {
+      // ...
+      smoke: createNodeSmokeSpec('scripts/cnb/main-api.sh'),
+    },
+  },
+})
 ```
 
 ## Pairing with `@yunlefun/deploy-cnb`
