@@ -70,4 +70,24 @@ describe('@yunlefun/comments', () => {
     })
     await expect(client.createComment('blog:yunyoujun', { threadKey: '/about', contentMd: 'hi' })).rejects.toThrow(YunleCommentsError)
   })
+
+  it('supports per-call accessToken overrides including explicit null', async () => {
+    const authHeaders: Array<string | null> = []
+    const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      authHeaders.push(new Headers(init?.headers).get('Authorization'))
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }) as unknown as typeof fetch
+
+    const client = new YunleCommentsClient({
+      baseUrl: 'https://api.yunle.fun',
+      getAccessToken: () => 'default-tok',
+      fetchImpl,
+    })
+
+    await client.resolveThread('blog:yunyoujun', '/about', { accessToken: null })
+    await client.createComment('blog:yunyoujun', { threadKey: '/about', contentMd: 'hi' }, { accessToken: 'override-tok' })
+    await client.getThreadSummaries('blog:yunyoujun', ['/about'])
+
+    expect(authHeaders).toEqual([null, 'Bearer override-tok', 'Bearer default-tok'])
+  })
 })

@@ -5,7 +5,7 @@ import type {
   ResolveThreadResponse,
 } from '@yunlefun/comments'
 import type { CommentThreadLocale, CommentThreadMessages } from './i18n'
-import type { CommentUserIdentity, ReportOption, UseCommentThreadReturn } from './useCommentThread'
+import type { CommentReplyTarget, CommentUserIdentity, ReportOption, UseCommentThreadReturn } from './useCommentThread'
 
 export const COMMENT_THREAD_PRESETS = [
   'default',
@@ -115,7 +115,7 @@ export interface CommentThreadSlotContext {
   email: string
   website: string
   contentMd: string
-  replyTo: CommentThreadItem | null
+  replyTo: CommentReplyTarget | null
   reportingId: string | null
   reportReason: ReportReasonCode
   reportDetail: string

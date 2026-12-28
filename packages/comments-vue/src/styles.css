@@ -145,6 +145,10 @@ html.dark .ylc-powered-brand:hover {
   gap: 12px;
 }
 
+.ylc-reply-banner--gate {
+  width: 100%;
+}
+
 .ylc-auth-gate-text {
   min-width: 0;
   margin: 0;
