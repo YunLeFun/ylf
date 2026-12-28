@@ -1,0 +1,141 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "fun.yunle",
+    "module": "support-ui",
+    "version": "0.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.compose",
+          "module": "compose-bom",
+          "version": {
+            "requires": "2026.12.00"
+          },
+          "attributes": {
+            "org.gradle.category": "platform"
+          },
+          "endorseStrictVersions": true
+        },
+        {
+          "group": "androidx.compose.ui",
+          "module": "ui"
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "support-ui-0.1.0.aar",
+          "url": "support-ui-0.1.0.aar",
+          "size": 171746,
+          "sha512": "e79ca64e63fefc38b39900eb91b573b44e49fea21f81b9fbe04fb8105fb673a88ed0b9eea98d1aa3fa7b71d89343f0d8e8277a0f0830b0c0fe94e40313569c6a",
+          "sha256": "051dfea5594f44da3dfccf3ef24d1f64159a994fe3dc74cf809a10a24d532a90",
+          "sha1": "e8728bd14f3d211cc929a5a35760f27ab5ce0b06",
+          "md5": "278aeb69fa66685f9692e095036ce35e"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.compose.material3",
+          "module": "material3"
+        },
+        {
+          "group": "androidx.compose.foundation",
+          "module": "foundation"
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.compose",
+          "module": "compose-bom",
+          "version": {
+            "requires": "2026.12.00"
+          },
+          "attributes": {
+            "org.gradle.category": "platform"
+          },
+          "endorseStrictVersions": true
+        },
+        {
+          "group": "androidx.compose.ui",
+          "module": "ui"
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.5.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "support-ui-0.1.0.aar",
+          "url": "support-ui-0.1.0.aar",
+          "size": 171746,
+          "sha512": "e79ca64e63fefc38b39900eb91b573b44e49fea21f81b9fbe04fb8105fb673a88ed0b9eea98d1aa3fa7b71d89343f0d8e8277a0f0830b0c0fe94e40313569c6a",
+          "sha256": "051dfea5594f44da3dfccf3ef24d1f64159a994fe3dc74cf809a10a24d532a90",
+          "sha1": "e8728bd14f3d211cc929a5a35760f27ab5ce0b06",
+          "md5": "278aeb69fa66685f9692e095036ce35e"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "support-ui-0.1.0-sources.jar",
+          "url": "support-ui-0.1.0-sources.jar",
+          "size": 6655,
+          "sha512": "bc731b16b794c76d1a03a9a525d9d41b10702ea5f52921dde951f0a4b6431cb3bf8a01f7d288dc2d2bd2105eeb064b06774c00690ffb009b20d587015c6cd23b",
+          "sha256": "54fd567860f99f02bb20d3b30f18dadd50da05e39a8d5891cc32647692d6a745",
+          "sha1": "eae3f41c4c686e25a03c1f73876788a9eced257f",
+          "md5": "56a112976070d5d5be493025fd106991"
+        }
+      ]
+    }
+  ]
+}
