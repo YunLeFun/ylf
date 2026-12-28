@@ -494,12 +494,29 @@ describe('@yunlefun/comments-vue', () => {
             parentId: null,
             authorType: 'yunlefun_user',
             authorDisplay: 'Alice',
+            avatarUrl: 'https://cravatar.com/avatar/0123456789abcdef0123456789abcdef?d=identicon&s=96',
             contentHtml: '<p>Hello</p>',
             status: 'approved',
             isPinned: false,
             likeCount: 3,
             createdAt: '2026-12-28T00:00:00.000Z',
-            children: [],
+            children: [
+              {
+                id: 'c2',
+                rootId: 'c1',
+                parentId: 'c1',
+                authorType: 'yunlefun_user',
+                authorDisplay: '云游君',
+                avatarUrl: 'https://assets.yunle.fun/avatars/owner.webp',
+                badge: '站长',
+                contentHtml: '<p>Reply</p>',
+                status: 'approved',
+                isPinned: false,
+                likeCount: 0,
+                createdAt: '2026-12-28T01:00:00.000Z',
+                children: [],
+              },
+            ],
           },
         ],
         nextCursor: null,
@@ -533,6 +550,17 @@ describe('@yunlefun/comments-vue', () => {
     const instances = wrapper.findAllComponents(CommentThread)
     expect(instances).toHaveLength(2)
     const [first, second] = instances
+
+    // Root and child avatars render with no-referrer, child displays badge, and broken avatars fall back to monogram
+    const rootAvatar = first!.find('.ylc-item-main > img.ylc-avatar')
+    expect(rootAvatar.exists()).toBe(true)
+    expect(rootAvatar.attributes('referrerpolicy')).toBe('no-referrer')
+    const childAvatar = first!.find('.ylc-child-main > img.ylc-avatar--sm')
+    expect(childAvatar.exists()).toBe(true)
+    expect(childAvatar.attributes('referrerpolicy')).toBe('no-referrer')
+    expect(first!.find('.ylc-child [data-badge-kind="author"]').text()).toBe('站长')
+    await rootAvatar.trigger('error')
+    expect(first!.find('.ylc-item-main > .ylc-avatar--fallback').text()).toBe('A')
 
     expect(first!.find('.ylc-powered-brand').element.tagName).toBe('SPAN')
     const firstSvg = first!.find('svg.ylc-powered-mark')
