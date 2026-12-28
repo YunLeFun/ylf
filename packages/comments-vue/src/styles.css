@@ -360,6 +360,23 @@ html.dark .ylc-root {
   text-underline-offset: 2px;
 }
 
+.ylc-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--ylc-radius-sm);
+}
+
+.ylc-content img[data-emoji='true'],
+.ylc-content img.ylc-emoji {
+  display: inline-block;
+  width: auto;
+  height: 1.45em;
+  max-width: none;
+  margin: 0 0.08em;
+  border-radius: 0;
+  vertical-align: -0.25em;
+}
+
 .ylc-content code {
   font-family: var(--ylc-font-mono);
 }
