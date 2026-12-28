@@ -1,4 +1,4 @@
-import type { YunleCommentsAddonOptions } from '../src/index'
+import type { YunleCommentsAddonOptions } from 'valaxy-addon-yunle-comments'
 import { useAddonConfig } from 'valaxy'
 
 /**

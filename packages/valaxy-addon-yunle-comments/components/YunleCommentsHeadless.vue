@@ -8,6 +8,7 @@ import type {
 import { CommentThread } from '@yunlefun/comments-vue/headless'
 import { computed } from 'vue'
 import { useValaxyCommentLocale } from '../client/locale'
+import { useAddonYunleComments } from '../client/options'
 
 const props = withDefaults(defineProps<{
   spaceKey: string
@@ -34,9 +35,19 @@ const props = withDefaults(defineProps<{
   unstyled: true,
 })
 
+const addonRef = (() => {
+  try {
+    return useAddonYunleComments()
+  }
+  catch {
+    return undefined
+  }
+})()
+
 const normalizedThreadKey = computed(() => props.threadKey || '/')
 const isUnstyled = computed(() => props.unstyled || props.preset === 'unstyled')
-const resolvedLocale = useValaxyCommentLocale(() => props.locale)
+const resolvedLocale = useValaxyCommentLocale(() => props.locale ?? addonRef?.value?.options?.locale)
+const resolvedMessages = computed(() => props.messages ?? addonRef?.value?.options?.messages)
 </script>
 
 <template>
@@ -55,7 +66,7 @@ const resolvedLocale = useValaxyCommentLocale(() => props.locale)
       :unstyled="isUnstyled"
       :classes="classes"
       :locale="resolvedLocale"
-      :messages="messages"
+      :messages="resolvedMessages"
       :get-access-token="getAccessToken"
     >
       <template v-if="$slots.default" #default="ctx">

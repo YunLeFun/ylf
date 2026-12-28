@@ -175,15 +175,13 @@ export function mergeCommentMessages(
   overrides?: Partial<CommentThreadMessages>,
 ): CommentThreadMessages {
   const base = COMMENT_THREAD_MESSAGES[resolveCommentLocale(locale)]
-  if (!overrides)
-    return base
   return {
     ...base,
-    ...overrides,
-    markdownTipItems: overrides.markdownTipItems ?? base.markdownTipItems,
+    ...(overrides ?? {}),
+    markdownTipItems: (overrides?.markdownTipItems ?? base.markdownTipItems).map(item => ({ ...item })),
     reportReasons: {
       ...base.reportReasons,
-      ...(overrides.reportReasons ?? {}),
+      ...(overrides?.reportReasons ?? {}),
     },
   }
 }
