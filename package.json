@@ -4,9 +4,9 @@
   "private": true,
   "packageManager": "pnpm@10.13.1",
   "scripts": {
-    "build": "pnpm --filter cilicili --filter @yunlefun/types --filter @yunlefun/deploy --filter @yunlefun/deploy-cnb --filter @yunlefun/deploy-dokploy --filter @yunlefun/deploy-apple --filter @yunlefun/auth --filter @yunlefun/server-session --filter @yunlefun/support-client --filter ylf build",
+    "build": "pnpm --filter cilicili --filter @yunlefun/types --filter @yunlefun/deploy --filter @yunlefun/deploy-cnb --filter @yunlefun/deploy-dokploy --filter @yunlefun/deploy-apple --filter @yunlefun/auth --filter @yunlefun/server-session --filter @yunlefun/support-client --filter @yunlefun/comments --filter @yunlefun/comments-vue --filter valaxy-addon-yunle-comments --filter ylf build",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit && pnpm --filter @yunlefun/support-client typecheck && pnpm --filter @yunlefun/deploy-cnb typecheck && pnpm --filter @yunlefun/deploy-dokploy typecheck && pnpm --filter @yunlefun/deploy-apple typecheck",
+    "typecheck": "tsc --noEmit && pnpm --filter @yunlefun/support-client typecheck && pnpm --filter @yunlefun/comments typecheck && pnpm --filter @yunlefun/comments-vue typecheck && pnpm --filter valaxy-addon-yunle-comments typecheck && pnpm --filter @yunlefun/deploy-cnb typecheck && pnpm --filter @yunlefun/deploy-dokploy typecheck && pnpm --filter @yunlefun/deploy-apple typecheck",
     "test": "vitest"
   },
   "peerDependencies": {

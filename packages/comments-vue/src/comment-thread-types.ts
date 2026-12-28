@@ -1,0 +1,137 @@
+import type {
+  CommentThreadItem,
+  ReportReasonCode,
+  ResolveThreadResponse,
+} from '@yunlefun/comments'
+import type { ReportOption, UseCommentThreadReturn } from './useCommentThread'
+
+export const COMMENT_THREAD_PRESETS = [
+  'default',
+  'minimal',
+  'card',
+  'glass',
+  'unstyled',
+] as const
+
+export type CommentThreadPreset = (typeof COMMENT_THREAD_PRESETS)[number]
+
+export const COMMENT_THREAD_PARTS = [
+  'root',
+  'header',
+  'title',
+  'count',
+  'powered',
+  'composer',
+  'metaRow',
+  'input',
+  'replyBanner',
+  'textarea',
+  'actions',
+  'hint',
+  'button',
+  'buttonGhost',
+  'buttonSecondary',
+  'buttonSmall',
+  'notice',
+  'noticeOk',
+  'noticeErr',
+  'empty',
+  'list',
+  'item',
+  'itemMain',
+  'avatar',
+  'avatarFallback',
+  'body',
+  'itemMeta',
+  'author',
+  'badge',
+  'time',
+  'content',
+  'itemActions',
+  'reportBox',
+  'select',
+  'children',
+  'child',
+  'replyTo',
+  'more',
+] as const
+
+export type CommentThreadPart = (typeof COMMENT_THREAD_PARTS)[number]
+
+export type CommentThreadClasses = Partial<Record<CommentThreadPart, string>>
+
+export const COMMENT_THREAD_TOKENS = [
+  '--ylc-brand',
+  '--ylc-brand-fg',
+  '--ylc-text',
+  '--ylc-text-muted',
+  '--ylc-bg',
+  '--ylc-bg-soft',
+  '--ylc-bg-input',
+  '--ylc-border',
+  '--ylc-border-focus',
+  '--ylc-danger',
+  '--ylc-success',
+  '--ylc-warning',
+  '--ylc-radius',
+  '--ylc-radius-sm',
+  '--ylc-radius-pill',
+  '--ylc-shadow',
+  '--ylc-backdrop',
+  '--ylc-border-width',
+  '--ylc-font-family',
+  '--ylc-font-mono',
+  '--ylc-font-size',
+  '--ylc-line-height',
+  '--ylc-gap',
+  '--ylc-composer-padding',
+  '--ylc-avatar-size',
+  '--ylc-avatar-radius',
+] as const
+
+export type CommentThreadToken = (typeof COMMENT_THREAD_TOKENS)[number]
+
+export type CommentThreadTokens = Partial<Record<CommentThreadToken, string>>
+
+export interface CommentThreadSlotContext {
+  loading: boolean
+  loadingMore: boolean
+  submitting: boolean
+  errorMessage: string
+  noticeMessage: string
+  serverReadonly: boolean
+  isReadonly: boolean
+  thread: ResolveThreadResponse['thread']
+  approvedCount: number
+  comments: CommentThreadItem[]
+  nextCursor: string | null
+  likedIds: Set<string>
+  nick: string
+  email: string
+  website: string
+  contentMd: string
+  replyTo: CommentThreadItem | null
+  reportingId: string | null
+  reportReason: ReportReasonCode
+  reportDetail: string
+  reportOptions: ReportOption[]
+  fetchThread: UseCommentThreadReturn['fetchThread']
+  refresh: UseCommentThreadReturn['refresh']
+  loadMore: UseCommentThreadReturn['loadMore']
+  submit: UseCommentThreadReturn['submit']
+  toggleLike: UseCommentThreadReturn['toggleLike']
+  hasLiked: UseCommentThreadReturn['hasLiked']
+  startReply: UseCommentThreadReturn['startReply']
+  cancelReply: UseCommentThreadReturn['cancelReply']
+  toggleReport: UseCommentThreadReturn['toggleReport']
+  submitReport: UseCommentThreadReturn['submitReport']
+  formatTime: UseCommentThreadReturn['formatTime']
+  spaceKey: string
+  threadKey: string
+  setNick: (value: string) => void
+  setEmail: (value: string) => void
+  setWebsite: (value: string) => void
+  setContentMd: (value: string) => void
+  setReportReason: (value: ReportReasonCode) => void
+  setReportDetail: (value: string) => void
+}

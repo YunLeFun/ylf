@@ -1,0 +1,86 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import {
+  addonYunleComments,
+  YUNLE_COMMENTS_ADDON_NAME,
+  YUNLE_COMMENTS_STYLE_CONTRACT,
+} from '../src/index.js'
+
+describe('valaxy-addon-yunle-comments', () => {
+  it('uses an unscoped valaxy-addon-* package name for Valaxy 1.7 getAddonRoot', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string }
+    expect(pkg.name).toBe(YUNLE_COMMENTS_ADDON_NAME)
+    expect(pkg.name.startsWith('valaxy-addon-')).toBe(true)
+    expect(pkg.name.startsWith('@')).toBe(false)
+  })
+
+  it('builds addon config and honors enable, preset, tokens, classes, unstyled, and headless flags', () => {
+    const enabled = addonYunleComments({
+      spaceKey: 'blog:yunyoujun',
+      baseUrl: 'https://api.yunle.fun/',
+    })
+    expect(enabled).toEqual({
+      name: 'valaxy-addon-yunle-comments',
+      enable: true,
+      options: {
+        baseUrl: 'https://api.yunle.fun',
+        spaceKey: 'blog:yunyoujun',
+        enable: true,
+        readonly: false,
+        showPoweredBy: true,
+        pageSize: 20,
+        preset: 'default',
+        tokens: {},
+        classes: {},
+        unstyled: false,
+        headless: false,
+      },
+    })
+
+    const styled = addonYunleComments({
+      spaceKey: 'blog:yunyoujun',
+      preset: 'glass',
+      tokens: { '--ylc-brand': '#fb7299' },
+      classes: { root: 'my-root' },
+    })
+    expect(styled.options.preset).toBe('glass')
+    expect(styled.options.unstyled).toBe(false)
+    expect(styled.options.tokens).toEqual({ '--ylc-brand': '#fb7299' })
+    expect(styled.options.classes).toEqual({ root: 'my-root' })
+
+    const presetUnstyled = addonYunleComments({ spaceKey: 'blog:yunyoujun', preset: 'unstyled' })
+    expect(presetUnstyled.options.preset).toBe('unstyled')
+    expect(presetUnstyled.options.unstyled).toBe(true)
+
+    const headless = addonYunleComments({ spaceKey: 'blog:yunyoujun', headless: true })
+    expect(headless.options.headless).toBe(true)
+    expect(headless.options.unstyled).toBe(true)
+    expect(headless.options.preset).toBe('unstyled')
+
+    const disabled = addonYunleComments({ spaceKey: 'blog:yunyoujun', enable: false })
+    expect(disabled.enable).toBe(false)
+  })
+
+  it('ships zero-CSS entrypoints for headless and addon index', () => {
+    const headlessDist = new URL('../../comments-vue/dist/headless.mjs', import.meta.url)
+    const addonIndexDist = new URL('../dist/index.mjs', import.meta.url)
+    expect(existsSync(headlessDist)).toBe(true)
+    expect(existsSync(addonIndexDist)).toBe(true)
+    expect(readFileSync(headlessDist, 'utf8')).not.toMatch(/\.css\b/)
+    expect(readFileSync(addonIndexDist, 'utf8')).not.toMatch(/\.css\b/)
+  })
+
+  it('keeps llms.txt in sync with YUNLE_COMMENTS_STYLE_CONTRACT presets and tokens', () => {
+    const llmsUrl = new URL('../llms.txt', import.meta.url)
+    expect(existsSync(llmsUrl)).toBe(true)
+    const content = readFileSync(llmsUrl, 'utf8')
+    for (const preset of YUNLE_COMMENTS_STYLE_CONTRACT.presets)
+      expect(content, `llms.txt missing preset: ${preset}`).toContain(preset)
+    for (const token of YUNLE_COMMENTS_STYLE_CONTRACT.tokens)
+      expect(content, `llms.txt missing token: ${token}`).toContain(token)
+    for (const part of YUNLE_COMMENTS_STYLE_CONTRACT.parts)
+      expect(content, `llms.txt missing part: ${part}`).toContain(part)
+    for (const slot of YUNLE_COMMENTS_STYLE_CONTRACT.slots)
+      expect(content, `llms.txt missing slot: #${slot}`).toContain(`#${slot}`)
+  })
+})

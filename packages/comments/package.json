@@ -1,0 +1,48 @@
+{
+  "name": "@yunlefun/comments",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "YunLeFun 云言 (Comments Platform) TypeScript client SDK and multi-backend provider adapter",
+  "license": "MIT",
+  "homepage": "https://github.com/YunLeFun/ylf/tree/main/packages/comments#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YunLeFun/ylf.git",
+    "directory": "packages/comments"
+  },
+  "bugs": {
+    "url": "https://github.com/YunLeFun/ylf/issues"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18.15.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "unbuild",
+    "dev": "unbuild --stub",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run test"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "unbuild": "catalog:",
+    "vitest": "catalog:"
+  }
+}

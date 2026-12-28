@@ -1,0 +1,125 @@
+import type {
+  CommentThreadClasses,
+  CommentThreadPreset,
+  CommentThreadTokens,
+} from '@yunlefun/comments-vue/headless'
+import {
+  COMMENT_THREAD_PARTS,
+  COMMENT_THREAD_PRESETS,
+  COMMENT_THREAD_TOKENS,
+} from '@yunlefun/comments-vue/headless'
+
+export const YUNLE_COMMENTS_ADDON_NAME = 'valaxy-addon-yunle-comments'
+
+export const YUNLE_COMMENTS_VALAXY_TOKEN_MAP = Object.freeze({
+  '--ylc-brand': 'var(--va-c-primary, #0078e7)',
+  '--ylc-text': 'var(--va-c-text, #1f2937)',
+  '--ylc-text-muted': 'var(--va-c-text-3, #6b7280)',
+  '--ylc-bg': 'var(--va-c-bg, #ffffff)',
+  '--ylc-bg-soft': 'var(--va-c-bg-soft, #f8fafc)',
+  '--ylc-bg-input': 'var(--va-c-bg, #ffffff)',
+  '--ylc-border': 'var(--yun-surface-line, rgb(128 128 128 / 0.22))',
+  '--ylc-font-family': 'var(--va-font-serif, var(--va-font-sans, inherit))',
+  '--ylc-font-mono': 'var(--va-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)',
+} as const)
+
+export const YUNLE_COMMENTS_STYLE_CONTRACT = Object.freeze({
+  presets: COMMENT_THREAD_PRESETS,
+  tokens: COMMENT_THREAD_TOKENS,
+  parts: COMMENT_THREAD_PARTS,
+  slots: [
+    'default',
+    'header',
+    'composer',
+    'loading',
+    'empty',
+    'item',
+    'child',
+    'more',
+  ] as const,
+  stateAttributes: [
+    'data-ylc-preset',
+    'data-comment-ready',
+    'data-readonly',
+    'data-pinned',
+    'data-deleted',
+    'data-has-replies',
+    'data-badge-kind',
+    'data-action',
+    'data-active',
+  ] as const,
+  valaxyTokenMap: YUNLE_COMMENTS_VALAXY_TOKEN_MAP,
+})
+
+export interface YunleCommentsAddonOptions {
+  /** Root API origin (e.g. `https://api.yunle.fun`), without trailing `/v1`. */
+  baseUrl?: string
+  /** Target space key registered in 云言 (e.g. `blog:yunyoujun`). */
+  spaceKey: string
+  /** Whether the addon is active (e.g. `!isBeianMode`). */
+  enable?: boolean
+  /** Render thread in read-only mode. */
+  readonly?: boolean
+  /** Display "由 云言 提供支持" badge. */
+  showPoweredBy?: boolean
+  /** Comments per cursor page. */
+  pageSize?: number
+  /** Built-in style preset: `default`, `minimal`, `card`, `glass`, or `unstyled`. */
+  preset?: CommentThreadPreset
+  /** Semantic `--ylc-*` CSS custom property overrides. */
+  tokens?: CommentThreadTokens
+  /** Pass-through class names keyed by `data-ylc-part` (e.g. UnoCSS / Tailwind utilities). */
+  classes?: CommentThreadClasses
+  /** Disable default `.ylc-*` visual classes and emit only `data-ylc-part` and custom `classes`. */
+  unstyled?: boolean
+  /** Signal Valaxy integrations to prefer the zero-CSS headless entrypoint. */
+  headless?: boolean
+}
+
+export interface ValaxyYunleCommentsAddon {
+  name: typeof YUNLE_COMMENTS_ADDON_NAME
+  enable: boolean
+  options: Required<Pick<YunleCommentsAddonOptions, 'baseUrl' | 'spaceKey' | 'enable' | 'readonly' | 'showPoweredBy' | 'pageSize' | 'preset' | 'tokens' | 'classes' | 'unstyled' | 'headless'>>
+}
+
+/**
+ * Unscoped Valaxy addon wrapper for `@yunlefun/comments-vue`.
+ * Valaxy 1.7 `getAddonRoot` requires addon package names to start with `valaxy-addon`.
+ */
+export function addonYunleComments(options: YunleCommentsAddonOptions): ValaxyYunleCommentsAddon {
+  const enable = options.enable ?? true
+  const headless = options.headless ?? false
+  const unstyled = options.unstyled ?? (headless || options.preset === 'unstyled')
+  const preset: CommentThreadPreset = unstyled
+    ? 'unstyled'
+    : (options.preset ?? 'default')
+
+  return {
+    name: YUNLE_COMMENTS_ADDON_NAME,
+    enable,
+    options: {
+      baseUrl: (options.baseUrl ?? 'https://api.yunle.fun').replace(/\/+$/, ''),
+      spaceKey: options.spaceKey,
+      enable,
+      readonly: options.readonly ?? false,
+      showPoweredBy: options.showPoweredBy ?? true,
+      pageSize: options.pageSize ?? 20,
+      preset,
+      tokens: options.tokens ? { ...options.tokens } : {},
+      classes: options.classes ? { ...options.classes } : {},
+      unstyled,
+      headless,
+    },
+  }
+}
+
+export {
+  COMMENT_THREAD_PARTS,
+  COMMENT_THREAD_PRESETS,
+  COMMENT_THREAD_TOKENS,
+}
+export type {
+  CommentThreadClasses,
+  CommentThreadPreset,
+  CommentThreadTokens,
+}

@@ -1,0 +1,143 @@
+# valaxy-addon-yunle-comments — AI Style Customization Contract
+
+This document is the authoritative contract for AI coding agents customizing Yunle Comments (`云言`) styles inside a Valaxy site or theme.
+
+## 4-Level Customization Decision Ladder
+
+Pick the lowest level that satisfies the user's design request:
+
+1. **Level 1 — Preset & Tokens (`valaxy.config.ts`)**: Best for fast palette/radius/shadow/surface matching without extra CSS files.
+2. **Level 2 — CSS Overrides (`styles/comments.scss` or `styles/index.css`)**: Best for visual refinement using `--ylc-*` tokens, `[data-ylc-part="..."]`, state attributes, and `html.dark`.
+3. **Level 3 — Unstyled + Utility Classes (`preset: 'unstyled'` + `classes`)**: Best when the Valaxy theme uses UnoCSS or Tailwind and wants zero `.ylc-*` rules.
+4. **Level 4 — Pure Headless (`<YunleCommentsHeadless>` / `useCommentThread()`)**: Best for fully bespoke DOM layouts, custom editors, or zero-CSS bundles.
+
+## Built-in Presets (`preset`)
+
+| Preset | Description |
+| --- | --- |
+| `default` | Balanced clean layout with soft composer box and bottom-bordered comments. |
+| `minimal` | Transparent composer, hairline dividers, sharp compact radii for editorial/doc themes. |
+| `card` | Elevated surface card per comment item with border and subtle shadow. |
+| `glass` | Frosted translucent glass composer & cards (`backdrop-filter`) for wallpaper/anime themes. |
+| `unstyled` | Strips all `.ylc-*` visual classes; keeps only `data-ylc-part`, `data-*` state hooks, and custom `classes`. |
+
+## Semantic CSS Tokens (`--ylc-*`)
+
+All 26 tokens can be passed via `tokens` prop / addon option or overridden in CSS on `.ylc-root` / `.ylc-valaxy-host` and `html.dark .ylc-root`.
+
+| Token | Purpose |
+| --- | --- |
+| `--ylc-brand` | Primary accent color (mapped from `--va-c-primary`) |
+| `--ylc-brand-fg` | Text color on primary buttons |
+| `--ylc-text` | Primary body text color (mapped from `--va-c-text`) |
+| `--ylc-text-muted` | Secondary metadata/hint text color (mapped from `--va-c-text-3`) |
+| `--ylc-bg` | Primary surface background (mapped from `--va-c-bg`) |
+| `--ylc-bg-soft` | Subtle panel/composer background (mapped from `--va-c-bg-soft`) |
+| `--ylc-bg-input` | Input/textarea/select background |
+| `--ylc-border` | Default border color (mapped from `--yun-surface-line`) |
+| `--ylc-border-focus` | Focus ring and border color |
+| `--ylc-danger` | Error and destructive action color |
+| `--ylc-success` | Success notice and approved badge color |
+| `--ylc-warning` | Warning/waiting state color |
+| `--ylc-radius` | Outer card/composer border radius |
+| `--ylc-radius-sm` | Inner input/button/code block border radius |
+| `--ylc-radius-pill` | Pill radius for count badges and tabs |
+| `--ylc-shadow` | Surface elevation shadow (used by `card` and `glass` presets) |
+| `--ylc-backdrop` | Backdrop filter value (used by `glass` preset) |
+| `--ylc-border-width` | Standard border width |
+| `--ylc-font-family` | Base font family (mapped from `--va-font-serif` / `--va-font-sans`) |
+| `--ylc-font-mono` | Monospace font family for code blocks |
+| `--ylc-font-size` | Root font size |
+| `--ylc-line-height` | Root line height |
+| `--ylc-gap` | Vertical rhythm gap between sections and items |
+| `--ylc-composer-padding` | Inner padding for the composer box |
+| `--ylc-avatar-size` | Avatar width & height |
+| `--ylc-avatar-radius` | Avatar border radius (`999px` circle, `0.5rem` rounded square) |
+
+## Stable DOM Parts (`data-ylc-part` & `classes` keys)
+
+All 38 `classes` keys map to `data-ylc-part` attributes (note camelCase `classes` keys vs kebab-case `data-ylc-part` values):
+
+`root`, `header`, `title`, `count`, `powered`, `composer`, `metaRow` (`meta-row`), `input`, `replyBanner` (`reply-banner`), `textarea`, `actions`, `hint`, `button`, `buttonGhost` (`button-ghost`), `buttonSecondary` (`button-secondary`), `buttonSmall` (`button-small`), `notice`, `noticeOk` (`notice-ok`), `noticeErr` (`notice-err`), `empty`, `list`, `item`, `itemMain` (`item-main`), `avatar`, `avatarFallback` (`avatar-fallback`), `body`, `itemMeta` (`item-meta`), `author`, `badge`, `time`, `content`, `itemActions` (`item-actions`), `reportBox` (`report-box`), `select`, `children`, `child`, `replyTo` (`reply-to`), `more`.
+
+## State Attributes (`data-*`)
+
+- `data-ylc-preset`: active preset (`default`, `minimal`, `card`, `glass`, `unstyled`)
+- `data-comment-ready`: `"true"` after initial thread fetch finishes
+- `data-readonly`: `"true"` or `"false"`
+- `data-pinned`: `"true"` or `"false"` on comment `<li>`
+- `data-deleted`: `"true"` or `"false"` on comment `<li>`
+- `data-has-replies`: `"true"` or `"false"` on comment `<li>`
+- `data-badge-kind`: `"author"` or `"pinned"`
+- `data-action`: `"like"`, `"reply"`, or `"report"`
+- `data-active`: `"true"` or `"false"` on like buttons
+
+## Scoped Slots (`YunleComments.vue` & `YunleCommentsHeadless.vue`)
+
+1. `#default="ctx"` — Fully renderless override (replaces entire component DOM).
+2. `#header="ctx"` — Header with title, count, and powered-by badge.
+3. `#composer="ctx"` — Form for guest profile, reply banner, markdown textarea, and submit button.
+4. `#loading="ctx"` — Loading state.
+5. `#empty="ctx"` — Empty thread state.
+6. `#item="{ item, ...ctx }"` — Single root comment item.
+7. `#child="{ child, parent, ...ctx }"` — Single nested reply item.
+8. `#more="ctx"` — Pagination load-more button.
+
+## Valaxy Guardrails
+
+- Always wrap comment rendering inside `<ClientOnly>` (both `YunleComments.vue` and `YunleCommentsHeadless.vue` already do this).
+- Preserve `data-comment-ready` and `data-testid="yunle-comment-count"` when using partial slots or custom wrappers.
+- Support both light mode and `html.dark` when overriding CSS tokens.
+- Keep `enable: !isBeianMode` for sites supporting ICP filing (`beian`) builds.
+- Only render server-sanitized `item.contentHtml` in `v-html`; never pass raw `contentMd` into `v-html`.
+- Use `valaxy-addon-yunle-comments/headless` or `YunleCommentsHeadless.vue` when zero library CSS is desired.
+
+## Copy-Paste Recipes
+
+### 1. Yun / Press Token Override (`valaxy.config.ts`)
+
+```ts
+import { addonYunleComments } from 'valaxy-addon-yunle-comments'
+
+addonYunleComments({
+  spaceKey: 'blog:your-site',
+  preset: 'minimal',
+  tokens: {
+    '--ylc-brand': '#0078e7',
+    '--ylc-avatar-radius': '0.5rem',
+    '--ylc-radius-sm': '0.375rem',
+  },
+})
+```
+
+### 2. Frosted Glass Anime Theme (`styles/comments.css`)
+
+```css
+.ylc-root[data-ylc-preset="glass"] {
+  --ylc-brand: #fb7299;
+  --ylc-radius: 1rem;
+  --ylc-backdrop: blur(16px) saturate(160%);
+}
+html.dark .ylc-root[data-ylc-preset="glass"] {
+  --ylc-bg: #161822;
+}
+```
+
+### 3. UnoCSS Unstyled Mode (`YunleCommentsHeadless.vue`)
+
+```vue
+<YunleCommentsHeadless
+  space-key="blog:your-site"
+  :thread-key="route.path"
+  :classes="{
+    root: 'flex flex-col gap-4',
+    composer: 'rounded-xl border border-gray-200 dark:border-gray-700 p-4 bg-white/80 dark:bg-zinc-900/80',
+    button: 'rounded-lg px-4 py-1.5 bg-sky-600 text-white disabled:opacity-50',
+    item: 'rounded-xl border border-gray-200/70 dark:border-gray-800 p-4',
+  }"
+/>
+```
+
+## Prompt Template for Users
+
+> Read `node_modules/valaxy-addon-yunle-comments/llms.txt` and inspect my current Valaxy theme tokens/styles. Customize my 云言 comments section to match this site's light and dark themes using the lowest customization level needed (prefer `preset` + `tokens` or CSS overrides; only use `unstyled` / headless slots if layout changes are requested).
