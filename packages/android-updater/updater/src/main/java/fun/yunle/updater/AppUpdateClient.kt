@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 
 interface AppUpdateFetcher {
     suspend fun checkLatest(currentVersionCode: Int, currentVersionName: String): AppUpdateRelease?
@@ -22,48 +23,48 @@ interface AppUpdateFetcher {
     ): File
 }
 
-class HttpAppUpdateFetcher(
+class HttpAppUpdateFetcher internal constructor(
     private val config: AppUpdateConfig,
-    private val urlValidator: (String) -> Boolean = { raw ->
-        AppUpdateParser.isTrustedUpdateUrl(
-            rawUrl = raw,
-            extraTrustedOrigin = config.manifestUrl,
-            extraTrustedHosts = config.extraTrustedHosts,
-        )
-    },
+    private val urlValidator: (String) -> Boolean,
+    private val connect: (URL) -> HttpURLConnection,
 ) : AppUpdateFetcher {
+    constructor(
+        config: AppUpdateConfig,
+        urlValidator: (String) -> Boolean = { raw ->
+            AppUpdateParser.isTrustedUpdateUrl(
+                rawUrl = raw,
+                extraTrustedOrigin = config.manifestUrl,
+                extraTrustedHosts = config.extraTrustedHosts,
+            )
+        },
+    ) : this(config, urlValidator, { it.openConnection() as HttpURLConnection })
 
     override suspend fun checkLatest(
         currentVersionCode: Int,
         currentVersionName: String,
     ): AppUpdateRelease? = withContext(Dispatchers.IO) {
-        val trimmedManifestUrl = config.manifestUrl.trim()
-        if (trimmedManifestUrl.isNotEmpty() && urlValidator(trimmedManifestUrl)) {
-            val manifestResult = runCatching {
-                val json = fetchText(
-                    urlString = trimmedManifestUrl,
-                    accept = "application/json",
-                    userAgent = "${config.userAgentPrefix}/$currentVersionName",
-                    maxBytes = MAX_METADATA_BYTES,
-                )
-                AppUpdateParser.parseManifestJson(
-                    rawJson = json,
-                    config = config,
-                    currentVersionCode = currentVersionCode,
-                    currentVersionName = currentVersionName,
-                    extraTrustedOrigin = trimmedManifestUrl,
-                    urlValidator = urlValidator,
-                )
-            }
-            if (manifestResult.isSuccess) {
-                return@withContext manifestResult.getOrNull()
+        fun AppUpdateRelease.newerOrNull() = takeIf {
+            AppUpdateParser.isNewerVersion(versionCode, versionName, currentVersionCode, currentVersionName)
+        }
+
+        val userAgent = "${config.userAgentPrefix}/$currentVersionName"
+        val manifestUrl = config.manifestUrl.trim()
+        if (manifestUrl.isNotEmpty() && urlValidator(manifestUrl)) {
+            readManifest(manifestUrl, userAgent)?.let { return@withContext it.newerOrNull() }
+        }
+
+        // Our R2 publisher also attaches an independent manifest to the stable GitHub release.
+        // Keep the list API for older releases and repositories whose latest tag isn't Android.
+        config.githubArchiveUrl?.let { url ->
+            readManifest(url, userAgent)?.takeIf { it.isGitHubArchive() }?.let {
+                return@withContext it.newerOrNull()
             }
         }
 
         val releasesJson = fetchText(
             urlString = config.githubReleasesApiUrl,
             accept = "application/vnd.github+json",
-            userAgent = "${config.userAgentPrefix}/$currentVersionName",
+            userAgent = userAgent,
             maxBytes = MAX_RELEASES_JSON_BYTES,
         )
         val candidate = AppUpdateParser.parseGitHubReleasesJson(
@@ -76,42 +77,34 @@ class HttpAppUpdateFetcher(
 
         val manifestAssetUrl = candidate.manifestAssetUrl
         if (manifestAssetUrl != null) {
-            val manifestResult = runCatching {
-                val assetJson = fetchText(
-                    urlString = manifestAssetUrl,
-                    accept = "application/json",
-                    userAgent = "${config.userAgentPrefix}/$currentVersionName",
-                    maxBytes = MAX_METADATA_BYTES,
+            val parsed = readManifest(manifestAssetUrl, userAgent)
+            if (parsed != null && parsed.tag == candidate.tag) {
+                if (parsed.newerOrNull() == null) return@withContext null
+                return@withContext parsed.copy(
+                    notes = parsed.notes ?: candidate.notes,
+                    sha256 = parsed.sha256 ?: candidate.sha256.takeIf { parsed.apkUrl == candidate.apkUrl },
+                    fallbackUrl = parsed.fallbackUrl ?: candidate.apkUrl.takeIf {
+                        it != parsed.apkUrl && (candidate.sha256 == null || candidate.sha256 == parsed.sha256)
+                    },
                 )
-                AppUpdateParser.parseManifestJson(
-                    rawJson = assetJson,
-                    config = config,
-                    currentVersionCode = currentVersionCode,
-                    currentVersionName = currentVersionName,
-                    urlValidator = urlValidator,
-                )
-            }
-            if (manifestResult.isSuccess) {
-                val parsed = manifestResult.getOrNull() ?: return@withContext null
-                return@withContext if (parsed.notes.isNullOrBlank() && !candidate.notes.isNullOrBlank()) {
-                    parsed.copy(notes = candidate.notes)
-                } else {
-                    parsed
-                }
             }
         }
 
         var sha256 = candidate.sha256
         if (sha256 == null && candidate.checksumsAssetUrl != null) {
-            sha256 = runCatching {
+            sha256 = try {
                 val sums = fetchText(
                     urlString = candidate.checksumsAssetUrl,
                     accept = "text/plain",
-                    userAgent = "${config.userAgentPrefix}/$currentVersionName",
+                    userAgent = userAgent,
                     maxBytes = MAX_METADATA_BYTES,
                 )
                 AppUpdateParser.parseSha256Sums(sums, candidate.apkFileName)
-            }.getOrNull()
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
         }
 
         AppUpdateRelease(
@@ -125,6 +118,33 @@ class HttpAppUpdateFetcher(
             sha256 = sha256,
             notes = candidate.notes,
         )
+    }
+
+    private fun AppUpdateRelease.isGitHubArchive(): Boolean {
+        val origin = "https://github.com/${config.githubRepo}/releases/"
+        fun matches(url: String, path: String) =
+            url.startsWith(origin, ignoreCase = true) && url.substring(origin.length) == path
+
+        val base = "download/$tag"
+        return versionCode != null && hasVerifiableDigest &&
+            apkFileName == "${config.apkAssetPrefix}-$tag.apk" &&
+            matches(apkUrl, "$base/$apkFileName") &&
+            (fallbackUrl == null || matches(fallbackUrl, "$base/${config.apkAssetPrefix}.apk")) &&
+            matches(releaseUrl, "tag/$tag")
+    }
+
+    private suspend fun readManifest(url: String, userAgent: String): AppUpdateRelease? {
+        return try {
+            val json = fetchText(url, "application/json", userAgent, MAX_METADATA_BYTES)
+            AppUpdateParser.parseManifest(json, config, urlValidator)
+        } catch (_: IOException) {
+            null
+        } catch (_: JSONException) {
+            null
+        } catch (_: SecurityException) {
+            // Reject this source. Every subsequent URL is independently validated.
+            null
+        }
     }
 
     override suspend fun downloadAndVerify(
@@ -202,6 +222,7 @@ class HttpAppUpdateFetcher(
         userAgent: String,
         maxBytes: Int,
     ): String {
+        currentCoroutineContext().ensureActive()
         val conn = openValidatedConnection(
             initialUrl = urlString,
             accept = accept,
@@ -298,7 +319,7 @@ class HttpAppUpdateFetcher(
             if (!urlValidator(currentUrl)) {
                 throw SecurityException("已拦截不受信任的更新地址。")
             }
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+            val conn = connect(URL(currentUrl)).apply {
                 instanceFollowRedirects = false
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = readTimeoutMs

@@ -4,9 +4,16 @@
 
 ## 设计原则
 
-- **商店合规隔离**：本库 Manifest 仅声明 `INTERNET`，**绝不声明** `REQUEST_INSTALL_PACKAGES`。宿主应通过 Gradle `productFlavors`（`direct` / `store`）配合 `directImplementation("fun.yunle:updater:0.1.0")` 使用，使商店渠道 APK 零安装权限、零自更新字节码。
-- **公共分发规范**：默认严格信任 `https://dl.yunle.fun` 与 GitHub Releases 相关域名；主清单不可用（404 / 网络异常）时自动回退 GitHub Releases API 与同版本 `SHA256SUMS.txt`。
+- **商店合规隔离**：本库 Manifest 仅声明 `INTERNET`，**绝不声明** `REQUEST_INSTALL_PACKAGES`。宿主应通过 Gradle `productFlavors`（`direct` / `store`）配合 `directImplementation("fun.yunle:updater:0.1.1")` 使用，使商店渠道 APK 零安装权限、零自更新字节码。
+- **公共分发规范**：默认严格信任 `https://dl.yunle.fun` 与 GitHub Releases 相关域名；主清单不可用时，先读取 GitHub Release 的 `android-update.json`，最后查询 GitHub Releases API。
 - **安全校验**：逐跳验证 HTTPS 重定向域名白名单，流式校验 `SHA-256`（不匹配即删包终止），150 MiB 上限保护，损坏偏好数据 `fail-closed` 关闭自动检查。
+
+## 更新源和下载校验
+
+1. 优先检查宿主配置的主清单。清单有效且当前已是最新版本时，不再请求其他来源。
+2. 如果主清单留空、连接中断或内容无法解析，使用默认 GitHub API 的宿主会先读取 `https://github.com/<owner>/<repo>/releases/latest/download/android-update.json`。这条路径无需请求 GitHub REST API。备用清单须提供有效的版本号、正整数 `versionCode` 和 SHA-256，下载链接必须指向同一仓库、同一版本的 APK。多端共用仓库时，非 Android 版本发布应保留 `--latest=false`。
+3. 若最新 Release 缺少可用的 Android 清单，继续查询原发布列表，兼容旧版附件和 `SHA256SUMS.txt`。显式配置自定义发布列表时，直接使用该列表作为主清单的后备来源。所有来源都不可用时会报告检查失败。
+4. APK 下载遇到连接错误时可尝试清单指定的备用链接。每次重定向均校验 HTTPS 与主机，摘要不符立即删除临时文件并终止安装。若两条下载线路都无法访问，可以稍后重试或从官方发布页手动下载。
 
 ## 宿主接入（如 `YunYouJun/cook`）
 
@@ -19,7 +26,7 @@ maven { url = uri("https://raw.githubusercontent.com/YunLeFun/ylf/maven") }
 2. `app/build.gradle.kts` 仅在 `direct` 渠道引入：
 
 ```kotlin
-directImplementation("fun.yunle:updater:0.1.0")
+directImplementation("fun.yunle:updater:0.1.1")
 ```
 
 3. 在 `src/direct/AndroidManifest.xml` 声明 `REQUEST_INSTALL_PACKAGES`，并在 `src/direct/res/xml/file_paths.xml` 添加 `<cache-path name="app_updates" path="app_updates/" />`。

@@ -118,36 +118,44 @@ object AppUpdateParser {
                 extraTrustedHosts = config.extraTrustedHosts,
             )
         },
+    ): AppUpdateRelease? = parseManifest(rawJson, config, urlValidator)?.takeIf {
+        isNewerVersion(it.versionCode, it.versionName, currentVersionCode, currentVersionName)
+    }
+
+    // A valid current release stops the search. An invalid manifest must not mask another source.
+    internal fun parseManifest(
+        rawJson: String,
+        config: AppUpdateConfig,
+        urlValidator: (String) -> Boolean,
     ): AppUpdateRelease? {
         val obj = JSONObject(rawJson)
-        val tag = obj.optString("tag").trim()
+        fun text(key: String) = if (obj.isNull(key)) "" else obj.optString(key).trim()
+
+        if (obj.has("schemaVersion") && obj.opt("schemaVersion") != 1) return null
+        val tag = text("tag")
         val tagMatch = TAG_REGEX.matchEntire(tag) ?: return null
-        val versionName = obj.optString("versionName").trim().ifEmpty { tag.removePrefix("v") }
+        val versionName = text("versionName").ifEmpty { tag.removePrefix("v") }
         if (parseSemVer(versionName) == null) return null
         val tagSemVer = "${tagMatch.groupValues[1]}.${tagMatch.groupValues[2]}.${tagMatch.groupValues[3]}"
         if (compareSemVer(versionName, tagSemVer) != 0) return null
 
         val versionCode = obj.optInt("versionCode", 0).takeIf { it > 0 }
-        if (!isNewerVersion(versionCode, versionName, currentVersionCode, currentVersionName)) {
-            return null
-        }
-
-        val apkFileName = obj.optString("apkFileName").trim().ifEmpty { "${config.apkAssetPrefix}-$tag.apk" }
+        val apkFileName = text("apkFileName").ifEmpty { "${config.apkAssetPrefix}-$tag.apk" }
         if (!isValidApkFileName(apkFileName)) return null
 
-        val apkUrl = obj.optString("apkUrl").trim()
+        val apkUrl = text("apkUrl")
         if (!urlValidator(apkUrl)) return null
 
-        val fallbackUrl = obj.optString("fallbackUrl").trim()
+        val fallbackUrl = text("fallbackUrl")
             .takeIf { it.isNotEmpty() && urlValidator(it) }
 
         val defaultReleaseUrl = "${config.releaseTagBaseUrl}/$tag"
-        val releaseUrl = obj.optString("releaseUrl").trim()
+        val releaseUrl = text("releaseUrl")
             .takeIf { it.isNotEmpty() && urlValidator(it) }
             ?: defaultReleaseUrl
 
-        val sha256 = normalizeSha256(obj.optString("sha256").takeIf { it.isNotBlank() })
-        val notes = obj.optString("notes").trim().takeIf { it.isNotEmpty() }
+        val sha256 = normalizeSha256(text("sha256"))
+        val notes = text("notes").takeIf { it.isNotEmpty() }
 
         return AppUpdateRelease(
             versionCode = versionCode,
