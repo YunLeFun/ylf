@@ -22,8 +22,8 @@ export type {
 } from './useCommentThread'
 export type {
   CommentThreadItem,
-  CreatedCommentResponse,
   CreateCommentPayload,
+  CreatedCommentResponse,
   ReportReasonCode,
   ResolveThreadResponse,
 } from '@yunlefun/comments'

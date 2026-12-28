@@ -36,11 +36,16 @@
   "files": [
     "dist"
   ],
-  "dependencies": {
-    "@yunlefun/comments": "workspace:*"
+  "scripts": {
+    "build": "vite build && vue-tsc -p tsconfig.build.json --declaration --emitDeclarationOnly",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run test"
   },
   "peerDependencies": {
     "vue": "^3.5.0"
+  },
+  "dependencies": {
+    "@yunlefun/comments": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -56,10 +61,5 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
-  },
-  "scripts": {
-    "build": "vite build && vue-tsc -p tsconfig.build.json --declaration --emitDeclarationOnly",
-    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
-    "test": "vitest run test"
   }
 }

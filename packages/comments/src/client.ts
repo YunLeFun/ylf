@@ -1,7 +1,7 @@
 import type {
   CommentModerationPatch,
-  CreatedCommentResponse,
   CreateCommentPayload,
+  CreatedCommentResponse,
   CreateReportPayload,
   CreateReportResponse,
   InboxPage,

@@ -34,20 +34,25 @@
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
   "files": [
-    "dist",
+    "README.md",
     "client",
     "components",
-    "style.css",
+    "dist",
     "llms.txt",
-    "README.md"
+    "style.css"
   ],
-  "dependencies": {
-    "@yunlefun/comments": "workspace:*",
-    "@yunlefun/comments-vue": "workspace:*"
+  "scripts": {
+    "build": "unbuild",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run test"
   },
   "peerDependencies": {
     "valaxy": ">=0.48.0 || ^1.0.0",
     "vue": "^3.5.0"
+  },
+  "dependencies": {
+    "@yunlefun/comments": "workspace:*",
+    "@yunlefun/comments-vue": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "catalog:",
@@ -58,10 +63,5 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
-  },
-  "scripts": {
-    "build": "unbuild",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run test"
   }
 }
