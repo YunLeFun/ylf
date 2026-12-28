@@ -19,6 +19,7 @@ import { computeExpiresAt } from './expiry'
 import {
   hasAuthHintCookie,
   normalizePrompt,
+  parseAuthorizationCallback,
   sanitizeReturnPath,
   YLF_AUTH_HINT_COOKIE,
   YLF_AUTH_ISSUER,
@@ -59,6 +60,8 @@ export interface BrowserAuthClientOptions {
   transactionStorage?: AuthStorage
   transactionStorageKey?: string
   autoLogin?: BrowserAutoLoginMode
+  /** Opt in to one fresh, hint-gated attempt after leaving an interrupted callback route. */
+  recoverInterruptedLogin?: boolean
   authHintCookieName?: string
   autoLoginAttemptStorage?: AuthStorage
   autoLoginAttemptStorageKey?: string
@@ -101,6 +104,8 @@ export type CompleteBrowserCallbackResult
     error: string
     errorDescription?: string
     silent?: boolean
+    /** A fresh navigation was started. Do not show an error or start a second login. */
+    recoveryStarted?: true
     returnTo?: string
   }
 
@@ -487,9 +492,70 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
     })
   }
 
+  // A browser that discards sessionStorage during the trip to the issuer
+  // also loses the per-tab attempt marker. Persist only a short cooldown.
+  const recoveryKey = `ylf:auth:v1:recovery:${clientId}`
+  function clearRecovery() {
+    if (!options.recoverInterruptedLogin)
+      return
+    try {
+      globalThis.window?.localStorage.removeItem(recoveryKey)
+    }
+    catch {
+      // A storage failure must not invalidate a successful sign-in.
+    }
+  }
+
+  async function recoverInterruptedLogin(search: string, error: string): Promise<boolean> {
+    if (error !== 'missing_transaction' && error !== 'transaction_expired')
+      return false
+    const parsed = parseAuthorizationCallback(search)
+    // Never treat an error string, a foreign issuer or a missing issuer as
+    // evidence that a previously started login can be retried.
+    if (!parsed?.ok || parsed.iss !== issuer)
+      return false
+
+    try {
+      const durable = globalThis.window?.localStorage
+      if (!durable)
+        return false
+      const previous = Number(durable.getItem(recoveryKey))
+      const time = now()
+      if (previous > 0 && time - previous < 60_000)
+        return false
+      durable.setItem(recoveryKey, String(time))
+      if (durable.getItem(recoveryKey) !== String(time))
+        return false
+    }
+    catch {
+      return false
+    }
+
+    if (await trySilentLogin({ returnTo: '/' }))
+      return true
+    clearRecovery()
+    return false
+  }
+
+  let callbacksInProgress = 0
   async function completeCallback(
     callbackOptions: CompleteAuthCallbackOptions = {},
   ): Promise<CompleteBrowserCallbackResult | null> {
+    const mayRecover = options.recoverInterruptedLogin === true && autoLogin === 'hint' && callbacksInProgress === 0
+    callbacksInProgress++
+    try {
+      return await handleCallback(callbackOptions, mayRecover)
+    }
+    finally {
+      callbacksInProgress--
+    }
+  }
+
+  async function handleCallback(
+    callbackOptions: CompleteAuthCallbackOptions,
+    mayRecover: boolean,
+  ): Promise<CompleteBrowserCallbackResult | null> {
+    const search = callbackOptions.search ?? globalThis.window?.location?.search ?? ''
     const result = await completeAuthCallback({
       expectedIssuer: issuer,
       tokenEndpoint: options.tokenEndpoint,
@@ -503,6 +569,10 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
     if (!result)
       return null
     if (!result.ok) {
+      if (mayRecover && await recoverInterruptedLogin(search, result.error))
+        return { ok: false, error: result.error, recoveryStarted: true }
+      if (result.silent)
+        clearRecovery()
       const blockedReturnPaths = resolveBlockedPaths(tryResolveRedirectUri())
       const returnTo = result.returnTo !== undefined
         ? sanitizeReturnPath(result.returnTo, {
@@ -519,6 +589,7 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
       }
     }
 
+    clearRecovery()
     clearAttemptFlag()
     const session: StoredAuthSession = {
       accessToken: result.tokens.accessToken,

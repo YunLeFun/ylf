@@ -399,7 +399,7 @@ export async function startAuthLogin(options: StartAuthLoginOptions): Promise<St
 
 /**
  * Consumes an OIDC authorization callback on return to the application.
- * Scrubs callback params, deletes the stored transaction, and validates state, TTL, and RFC 9207 iss.
+ * Scrubs callback params, consumes the matching transaction once, and validates TTL and RFC 9207 iss.
  */
 export function consumeAuthCallback(options: ConsumeAuthCallbackOptions = {}): ConsumedAuthCallback | null {
   const search = options.search ?? globalThis.window?.location?.search ?? ''
@@ -411,27 +411,33 @@ export function consumeAuthCallback(options: ConsumeAuthCallbackOptions = {}): C
     scrubAuthCallbackUrl()
 
   const storage = resolveBrowserStorage(options.storage)
-  const storageKey = options.storageKey ?? YLF_AUTH_TRANSACTION_STORAGE_KEY
-
-  let rawTransaction: string | null = null
-  if (storage) {
-    try {
-      rawTransaction = storage.getItem(storageKey)
+  if (!storage) {
+    return {
+      ok: false,
+      error: 'transaction_storage_unavailable',
+      errorDescription: 'Browser sessionStorage is unavailable',
     }
-    finally {
-      try {
-        storage.removeItem(storageKey)
-      }
-      catch {
-        // Ignore removal errors while still failing closed if transaction was missing/invalid
-      }
+  }
+  const storageKey = options.storageKey ?? YLF_AUTH_TRANSACTION_STORAGE_KEY
+  const now = (options.now ?? Date.now)()
+  let transaction: StoredAuthTransaction | null
+  try {
+    const raw = storage.getItem(storageKey)
+    transaction = parseStoredTransaction(raw)
+    // A delayed callback (including cancellation) must not discard a newer login.
+    // Consume a match synchronously, before any code exchange or error handling.
+    if (raw !== null && (!transaction || now > transaction.expiresAt || parsed.state === transaction.state))
+      storage.removeItem(storageKey)
+  }
+  catch {
+    return {
+      ok: false,
+      error: 'transaction_storage_unavailable',
+      errorDescription: 'Cannot read or consume the auth transaction',
     }
   }
 
-  const now = (options.now ?? Date.now)()
-
   if (!parsed.ok) {
-    const transaction = parseStoredTransaction(rawTransaction)
     const trustedTransaction = transaction
       && now <= transaction.expiresAt
       && parsed.state !== undefined
@@ -447,7 +453,6 @@ export function consumeAuthCallback(options: ConsumeAuthCallbackOptions = {}): C
     }
   }
 
-  const transaction = parseStoredTransaction(rawTransaction)
   if (!transaction) {
     return {
       ok: false,
@@ -456,19 +461,19 @@ export function consumeAuthCallback(options: ConsumeAuthCallbackOptions = {}): C
     }
   }
 
-  if (now > transaction.expiresAt) {
-    return {
-      ok: false,
-      error: 'transaction_expired',
-      errorDescription: 'Auth transaction has expired; please sign in again',
-    }
-  }
-
   if (parsed.state !== transaction.state) {
     return {
       ok: false,
       error: 'state_mismatch',
       errorDescription: 'Authorization callback state does not match stored transaction',
+    }
+  }
+
+  if (now > transaction.expiresAt) {
+    return {
+      ok: false,
+      error: 'transaction_expired',
+      errorDescription: 'Auth transaction has expired; please sign in again',
     }
   }
 

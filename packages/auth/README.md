@@ -12,6 +12,27 @@
 | `@yunlefun/auth/host`     | 原生宿主授权、并发请求合并、站点会话复核                                                                                                         | 否          |
 | `@yunlefun/auth/server`   | Edge / Node 服务端 EdDSA (`at+jwt`) JWKS 验签与 `fetchUserInfo`                                                                                  | 是          |
 
+## 网页登录回调
+
+每个标签页的每个 `storageKey` 只保留最新的一次登录。新登录会替换此前的记录。
+`consumeAuthCallback` 和 `completeCallback` 会拒绝无匹配记录的授权码，保留其他仍有效的登录。
+匹配当前 `state` 的成功或取消回调只消费一次。存储不可用或读写失败时返回 `transaction_storage_unavailable`，不会换取令牌。
+
+调用方应在页面跳转完成前避免重复发起登录。新标签页没有原记录、登录真正过期或浏览器拒绝存储时，需要重新发起登录。
+只根据本次成功校验的记录恢复站内路径。不要重放旧授权码，也不要在用户主动退出后自动登录。
+
+### 可选的中断恢复
+
+需要自动恢复的站点可在 `createBrowserAuthClient` 中同时设置 `autoLogin: 'hint'` 和
+`recoverInterruptedLogin: true`。默认不自动恢复。页面先保存回调的 `search`，再用
+`history.replaceState` 回到安全的站内路径，最后调用 `completeCallback({ search, scrubUrl: false })`。
+若返回 `!result.ok && result.recoveryStarted`，保持跳转状态，无需展示错误或再次发起登录。
+
+仅当授权码回调的签发方与配置一致、记录缺失或匹配的记录已过期时，客户端才会尝试一次新的静默登录，
+返回路径固定为 `/`。旧授权码不会用于换取令牌。恢复仍受登录提示、主动退出标记及每标签页尝试次数的限制。
+为防止导航时丢失标签页记录导致循环，客户端在 localStorage 中仅存放每个客户端的恢复时间戳，冷却 60 秒。
+存储不可用、回调不匹配、用户取消或没有登录提示时保留手动登录入口。
+
 ## WebView 中的站点登录
 
 对已有服务端会话的站点，先检查站点登录状态。需要登录时每个页面创建一个客户端。原生授权成功后，

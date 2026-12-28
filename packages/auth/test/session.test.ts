@@ -21,6 +21,29 @@ function createMemoryStorage(): AuthStorage & { dump: () => Record<string, strin
 }
 
 describe('browser auth session client', () => {
+  it('exchanges only the latest login when a stale callback arrives first', async () => {
+    const transactionStorage = createMemoryStorage()
+    const exchange = vi.fn(async () => Response.json({ access_token: 'at-fixture', token_type: 'Bearer', expires_in: 3600 }))
+    const open = () => createBrowserAuthClient({
+      clientId: 'ai-sfc-web',
+      redirectUri: 'https://ai-sfc.yunle.fun/auth/callback',
+      transactionStorage,
+      navigate: () => {},
+      fetch: exchange,
+    })
+    const earlier = await open().login({ prompt: 'none', returnTo: '/old' })
+    const latest = await open().login({ returnTo: '/current' })
+    const finish = (state: string, code: string) => open().completeCallback({
+      search: `?state=${state}&code=${code}&iss=${encodeURIComponent(YLF_AUTH_ISSUER)}`,
+      scrubUrl: false,
+    })
+    await expect(finish(earlier.state, 'old')).resolves.toMatchObject({ ok: false, error: 'state_mismatch' })
+    expect(exchange).not.toHaveBeenCalled()
+    await expect(finish(latest.state, 'current')).resolves.toMatchObject({ ok: true, returnTo: '/current' })
+    await expect(finish(latest.state, 'current')).resolves.toMatchObject({ ok: false, error: 'missing_transaction' })
+    expect(exchange).toHaveBeenCalledOnce()
+  })
+
   it('completes login -> completeCallback -> storage persistence -> sanitized returnTo', async () => {
     const storage = createMemoryStorage()
     const txStorage = createMemoryStorage()

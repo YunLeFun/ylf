@@ -40,6 +40,30 @@ it.each(['home', 'drive', 'cms'])('binds %s PKCE to a single callback without pu
   expect(() => receiveWebsiteLogin()).toThrow()
 })
 
+it('retains a pending host result when an earlier callback page is restored', async () => {
+  const { location, config } = setup('drive')
+  const invoke = vi.fn(async (_method, { state }) => ({ state, code: 'latest', binding: 'a'.repeat(64) }))
+  vi.stubGlobal('ylf', { canIUse: async () => true, invoke })
+  await startWebsiteLogin(config)
+  const next = new URL(location.replace.mock.calls[0]![0], location.origin)
+  location.pathname = next.pathname
+  location.hash = `#ylf=${'x'.repeat(43)}`
+  expect(() => receiveWebsiteLogin()).toThrow('invalid_callback')
+  location.hash = next.hash
+  const incoming = receiveWebsiteLogin()!
+  expect(consumeAuthCallback({ search: incoming.search })).toMatchObject({ ok: true, code: 'latest' })
+  expect(() => receiveWebsiteLogin()).toThrow('invalid_callback')
+})
+
+it('removes a malformed host result without passing it to the site', () => {
+  const { location } = setup('home')
+  location.pathname = '/auth/callback'
+  location.hash = `#ylf=${'y'.repeat(43)}`
+  window.sessionStorage.setItem('ylf:host:callback', '{')
+  expect(() => receiveWebsiteLogin()).toThrow('invalid_callback')
+  expect(window.sessionStorage.getItem('ylf:host:callback')).toBeNull()
+})
+
 it('limits the system callback to the right scheme, issuer and state', () => {
   const { location } = setup('drive')
   location.pathname = '/auth/callback'

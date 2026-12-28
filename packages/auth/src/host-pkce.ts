@@ -68,12 +68,21 @@ export function receiveWebsiteLogin(): { search: string, binding?: string } | nu
   const expected = location.hash.slice(5)
   history.replaceState(null, '', location.pathname)
   const raw = sessionStorage.getItem(key)
-  sessionStorage.removeItem(key)
-  const result = JSON.parse(raw ?? 'null') as { state: string, code: string, binding: string } | null
-  if (!result || expected !== result.state || !/^[\w-]{43}$/.test(expected)
+  let result: { state: string, code: string, binding: string } | null = null
+  try {
+    result = JSON.parse(raw ?? 'null')
+  }
+  catch {
+    // Discard corrupt data below, even when the callback was restored from history.
+  }
+  if (!result || typeof result.state !== 'string' || !/^[\w-]{43}$/.test(result.state)
     || typeof result.code !== 'string' || typeof result.binding !== 'string' || !/^[a-f0-9]{64}$/.test(result.binding)) {
+    sessionStorage.removeItem(key)
     throw new Error('invalid_callback')
   }
+  if (expected !== result.state)
+    throw new Error('invalid_callback')
+  sessionStorage.removeItem(key)
   const search = new URLSearchParams({ code: result.code, state: expected, iss: issuer }).toString()
   return { search, binding: result.binding }
 }

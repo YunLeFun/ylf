@@ -233,6 +233,86 @@ describe('auth client PKCE flow', () => {
     })
   })
 
+  it.each([
+    ['?error=access_denied&state=previous', 'access_denied'],
+    ['?error=login_required', 'login_required'],
+    ['?code=old', 'missing_state'],
+    ['?code=old&state=a&state=b', 'invalid_callback'],
+  ])('preserves a pending login when another callback arrives (%s)', async (search, error) => {
+    const storage = createMemoryStorage()
+    const storageKey = 'custom-login'
+    const { state } = await startAuthLogin({
+      clientId: 'ai-sfc-web',
+      redirectUri: 'https://ai-sfc.yunle.fun/auth/callback',
+      resource: 'https://api.yunle.fun',
+      prompt: 'none',
+      returnTo: '/history',
+      storage,
+      storageKey,
+      navigate: () => {},
+    })
+    const pending = storage.getItem(storageKey)
+    const stale = consumeAuthCallback({ search, storage, storageKey })
+    expect(stale).toMatchObject({ ok: false, error })
+    expect(stale).not.toHaveProperty('returnTo')
+    expect(stale).not.toHaveProperty('silent')
+    expect(storage.getItem(storageKey)).toBe(pending)
+
+    expect(consumeAuthCallback({
+      search: `?error=access_denied&state=${state}`,
+      storage,
+      storageKey,
+    })).toEqual({ ok: false, error: 'access_denied', silent: true, returnTo: '/history' })
+    expect(storage.getItem(storageKey)).toBeNull()
+  })
+
+  it('distinguishes blocked browser storage from a missing record', () => {
+    vi.stubGlobal('window', {
+      get sessionStorage() {
+        throw new Error('Storage blocked')
+      },
+    })
+    try {
+      expect(consumeAuthCallback({
+        search: '?code=current&state=current',
+      })).toMatchObject({ ok: false, error: 'transaction_storage_unavailable' })
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('cleans up unreadable records even when the callback state is unrelated', () => {
+    const storage = createMemoryStorage()
+    storage.setItem(YLF_AUTH_TRANSACTION_STORAGE_KEY, '{')
+    expect(consumeAuthCallback({
+      search: '?code=old&state=previous',
+      storage,
+    })).toMatchObject({ ok: false, error: 'missing_transaction' })
+    expect(storage.getItem(YLF_AUTH_TRANSACTION_STORAGE_KEY)).toBeNull()
+  })
+
+  it.each(['getItem', 'removeItem'] as const)('does not exchange a code if storage.%s fails', async (operation) => {
+    const storage = createMemoryStorage()
+    const { state } = await startAuthLogin({
+      clientId: 'ai-sfc-web',
+      redirectUri: 'https://ai-sfc.yunle.fun/auth/callback',
+      resource: 'https://api.yunle.fun',
+      storage,
+      navigate: () => {},
+    })
+    const exchange = vi.fn()
+    storage[operation] = () => {
+      throw new Error('Storage unavailable')
+    }
+    await expect(completeAuthCallback({
+      search: `?code=fixture&state=${state}&iss=${encodeURIComponent(YLF_AUTH_ISSUER)}`,
+      storage,
+      fetch: exchange,
+    })).resolves.toMatchObject({ ok: false, error: 'transaction_storage_unavailable' })
+    expect(exchange).not.toHaveBeenCalled()
+  })
+
   it('fetches sanitized OIDC userinfo from client entrypoint without jose', async () => {
     const info = await fetchUserInfo('at-valid-token-123456', {
       fetch: async (input, init) => {
@@ -355,7 +435,7 @@ describe('auth client PKCE flow', () => {
 
     // Wrong state
     expect(consumeAuthCallback({
-      search: `?code=c1&state=wrong-state&iss=${encodeURIComponent(YLF_AUTH_ISSUER)}`,
+      search: `?code=old&state=wrong-state&iss=${encodeURIComponent(YLF_AUTH_ISSUER)}`,
       storage,
       now: () => now,
     })).toEqual({
@@ -364,7 +444,12 @@ describe('auth client PKCE flow', () => {
       errorDescription: 'Authorization callback state does not match stored transaction',
     })
 
-    // Replay after consumption must fail
+    // A different state cannot consume the current login. Replaying a match still fails.
+    expect(consumeAuthCallback({
+      search: `?code=c1&state=${start1.state}&iss=${encodeURIComponent(YLF_AUTH_ISSUER)}`,
+      storage,
+      now: () => now,
+    })).toMatchObject({ ok: true, code: 'c1' })
     expect(consumeAuthCallback({
       search: `?code=c1&state=${start1.state}&iss=${encodeURIComponent(YLF_AUTH_ISSUER)}`,
       storage,
@@ -394,6 +479,8 @@ describe('auth client PKCE flow', () => {
       errorDescription: 'Authorization callback issuer does not match expected issuer',
     })
 
+    expect(storage.getItem(YLF_AUTH_TRANSACTION_STORAGE_KEY)).toBeNull()
+
     // Expired transaction
     const start3 = await startAuthLogin({
       clientId: 'todo-web',
@@ -414,6 +501,7 @@ describe('auth client PKCE flow', () => {
       error: 'transaction_expired',
       errorDescription: 'Auth transaction has expired; please sign in again',
     })
+    expect(storage.getItem(YLF_AUTH_TRANSACTION_STORAGE_KEY)).toBeNull()
   })
 
   it('throws AuthTokenError when token endpoint returns OAuth error', async () => {
