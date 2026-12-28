@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
   CommentThreadClasses,
+  CommentThreadMessages,
   CommentThreadPreset,
   CommentThreadTokens,
 } from '@yunlefun/comments-vue'
@@ -22,6 +23,8 @@ const props = withDefaults(defineProps<{
   tokens?: CommentThreadTokens
   unstyled?: boolean
   classes?: CommentThreadClasses
+  locale?: string
+  messages?: Partial<CommentThreadMessages>
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
 }>(), {
   baseUrl: 'https://api.yunle.fun',
@@ -52,6 +55,8 @@ const isUnstyled = computed(() => props.unstyled || props.preset === 'unstyled')
         :tokens="tokens"
         :unstyled="isUnstyled"
         :classes="classes"
+        :locale="locale"
+        :messages="messages"
         :get-access-token="getAccessToken"
       >
         <template v-if="$slots.default" #default="ctx">

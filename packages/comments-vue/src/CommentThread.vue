@@ -12,7 +12,8 @@ import type {
   CommentThreadSlotContext,
   CommentThreadTokens,
 } from './comment-thread-types'
-import { computed, reactive, useSlots } from 'vue'
+import type { CommentThreadMessages } from './i18n'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, useSlots } from 'vue'
 import { useCommentThread } from './useCommentThread'
 
 const props = withDefaults(defineProps<{
@@ -29,6 +30,8 @@ const props = withDefaults(defineProps<{
   tokens?: CommentThreadTokens
   unstyled?: boolean
   classes?: CommentThreadClasses
+  locale?: string
+  messages?: Partial<CommentThreadMessages>
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
 }>(), {
   baseUrl: 'https://api.yunle.fun',
@@ -70,6 +73,8 @@ const state = useCommentThread({
   pageUrl: () => props.pageUrl,
   readonly: () => props.readonly,
   pageSize: () => props.pageSize,
+  locale: () => props.locale,
+  messages: () => props.messages,
   getAccessToken: props.getAccessToken,
   onLoaded: payload => emit('loaded', payload),
   onSubmitted: payload => emit('submitted', payload),
@@ -95,6 +100,8 @@ const {
   reportReason,
   reportDetail,
   reportOptions,
+  locale: resolvedLocale,
+  messages,
   fetchThread,
   submit,
   toggleLike,
@@ -105,6 +112,57 @@ const {
   submitReport,
   formatTime,
 } = state
+
+const mdTipId = useId()
+const mdTipRef = ref<HTMLElement | null>(null)
+const mdTipOpen = ref(false)
+const mdTipPinned = ref(false)
+
+function openMdTipOnHover() {
+  if (!mdTipPinned.value)
+    mdTipOpen.value = true
+}
+
+function closeMdTipOnLeave() {
+  if (!mdTipPinned.value)
+    mdTipOpen.value = false
+}
+
+function toggleMdTip() {
+  mdTipPinned.value = !mdTipPinned.value
+  mdTipOpen.value = mdTipPinned.value
+}
+
+function closeMdTip() {
+  mdTipPinned.value = false
+  mdTipOpen.value = false
+}
+
+function handleDocumentPointerDown(event: Event) {
+  if (!mdTipOpen.value || !mdTipRef.value)
+    return
+  if (event.target instanceof Node && !mdTipRef.value.contains(event.target))
+    closeMdTip()
+}
+
+function handleDocumentKeydown(event: KeyboardEvent) {
+  if (mdTipOpen.value && event.key === 'Escape')
+    closeMdTip()
+}
+
+onMounted(() => {
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', handleDocumentPointerDown)
+    document.addEventListener('keydown', handleDocumentKeydown)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('pointerdown', handleDocumentPointerDown)
+    document.removeEventListener('keydown', handleDocumentKeydown)
+  }
+})
 
 const slotCtx = reactive({
   loading: state.loading,
@@ -128,6 +186,8 @@ const slotCtx = reactive({
   reportReason: state.reportReason,
   reportDetail: state.reportDetail,
   reportOptions: state.reportOptions,
+  locale: resolvedLocale,
+  messages,
   fetchThread: state.fetchThread,
   refresh: state.refresh,
   loadMore: state.loadMore,
@@ -225,11 +285,11 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
     <slot name="header" v-bind="slotCtx">
       <header :class="partClass('header')" data-ylc-part="header">
         <h3 :class="partClass('title')" data-ylc-part="title">
-          评论
+          {{ messages.title }}
           <span :class="partClass('count')" data-ylc-part="count" data-testid="yunle-comment-count">{{ approvedCount }}</span>
         </h3>
         <span v-if="showPoweredBy" :class="partClass('powered')" data-ylc-part="powered">
-          由 <strong>云言</strong> 提供支持
+          {{ messages.poweredByPrefix }} <strong>{{ messages.poweredByName }}</strong><template v-if="messages.poweredBySuffix"> {{ messages.poweredBySuffix }}</template>
         </span>
       </header>
     </slot>
@@ -237,15 +297,15 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
     <slot name="composer" v-bind="slotCtx">
       <form v-if="!isReadonly" :class="partClass('composer')" data-ylc-part="composer" @submit.prevent="submit">
         <div :class="partClass('metaRow')" data-ylc-part="meta-row">
-          <input v-model="nick" type="text" :class="partClass('input')" data-ylc-part="input" placeholder="昵称（选填）" maxlength="50" autocomplete="nickname">
-          <input v-model="email" type="email" :class="partClass('input')" data-ylc-part="input" placeholder="邮箱（选填，用于头像和回复通知）" maxlength="200" autocomplete="email">
-          <input v-model="website" type="url" :class="partClass('input')" data-ylc-part="input" placeholder="网站（选填）" maxlength="200" autocomplete="url">
+          <input v-model="nick" type="text" :class="partClass('input')" data-ylc-part="input" :placeholder="messages.nickPlaceholder" maxlength="50" autocomplete="nickname">
+          <input v-model="email" type="email" :class="partClass('input')" data-ylc-part="input" :placeholder="messages.emailPlaceholder" maxlength="200" autocomplete="email">
+          <input v-model="website" type="url" :class="partClass('input')" data-ylc-part="input" :placeholder="messages.websitePlaceholder" maxlength="200" autocomplete="url">
         </div>
 
         <div v-if="replyTo" :class="partClass('replyBanner')" data-ylc-part="reply-banner">
-          <span>正在回复 <strong>@{{ replyTo.authorDisplay }}</strong></span>
+          <span>{{ messages.replyingToPrefix }} <strong>@{{ replyTo.authorDisplay }}</strong><template v-if="messages.replyingToSuffix"> {{ messages.replyingToSuffix }}</template></span>
           <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" @click="cancelReply">
-            取消
+            {{ messages.cancel }}
           </button>
         </div>
 
@@ -254,19 +314,52 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
           :class="partClass('textarea')"
           data-ylc-part="textarea"
           rows="4"
-          placeholder="写下你的想法，支持 Markdown 语法..."
+          :placeholder="messages.contentPlaceholder"
           required
         />
 
         <div :class="partClass('actions')" data-ylc-part="actions">
-          <span :class="partClass('hint')" data-ylc-part="hint">支持 **粗体**、*斜体*、`代码`、引用与链接</span>
+          <div
+            ref="mdTipRef"
+            :class="partClass('hint')"
+            data-ylc-part="hint"
+            :data-open="mdTipOpen ? 'true' : 'false'"
+            @mouseenter="openMdTipOnHover"
+            @mouseleave="closeMdTipOnLeave"
+          >
+            <button
+              type="button"
+              :class="isUnstyled ? undefined : 'ylc-md-tip-trigger'"
+              :aria-expanded="mdTipOpen ? 'true' : 'false'"
+              :aria-controls="mdTipOpen ? mdTipId : undefined"
+              :title="messages.markdownTipTitle"
+              @click="toggleMdTip"
+            >
+              <span :class="isUnstyled ? undefined : 'ylc-md-tip-icon'" aria-hidden="true">?</span>
+              <span>{{ messages.markdownTipLabel }}</span>
+            </button>
+            <div
+              v-if="mdTipOpen"
+              :id="mdTipId"
+              role="tooltip"
+              :class="isUnstyled ? undefined : 'ylc-md-tip-popover'"
+            >
+              <strong :class="isUnstyled ? undefined : 'ylc-md-tip-title'">{{ messages.markdownTipTitle }}</strong>
+              <ul :class="isUnstyled ? undefined : 'ylc-md-tip-list'">
+                <li v-for="tip in messages.markdownTipItems" :key="tip.syntax">
+                  <code>{{ tip.syntax }}</code>
+                  <span>{{ tip.label }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
           <button type="submit" :class="partClass('button')" data-ylc-part="button" :disabled="submitting || !contentMd.trim()">
-            {{ submitting ? '发送中...' : (replyTo ? '发送回复' : '发表评论') }}
+            {{ submitting ? messages.submitting : (replyTo ? messages.submitReply : messages.submit) }}
           </button>
         </div>
       </form>
       <p v-else :class="partClass('notice')" data-ylc-part="notice">
-        当前空间处于只读模式，暂不开放新评论。
+        {{ messages.readonlyNotice }}
       </p>
     </slot>
 
@@ -279,12 +372,12 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
 
     <slot v-if="loading" name="loading" v-bind="slotCtx">
       <div :class="partClass('empty')" data-ylc-part="loading">
-        正在加载评论...
+        {{ messages.loading }}
       </div>
     </slot>
     <slot v-else-if="comments.length === 0" name="empty" v-bind="slotCtx">
       <div :class="partClass('empty')" data-ylc-part="empty">
-        还没有评论，来说第一句吧。
+        {{ messages.empty }}
       </div>
     </slot>
 
@@ -316,7 +409,7 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
               <div :class="partClass('itemMeta')" data-ylc-part="item-meta">
                 <span :class="partClass('author')" data-ylc-part="author">{{ item.authorDisplay }}</span>
                 <span v-if="item.badge" :class="partClass('badge')" data-ylc-part="badge" data-badge-kind="author">{{ item.badge }}</span>
-                <span v-if="item.isPinned" :class="partClass('badge')" data-ylc-part="badge" data-badge-kind="pinned">置顶</span>
+                <span v-if="item.isPinned" :class="partClass('badge')" data-ylc-part="badge" data-badge-kind="pinned">{{ messages.pinnedBadge }}</span>
                 <time :class="partClass('time')" data-ylc-part="time">{{ formatTime(item.createdAt) }}</time>
               </div>
               <div :class="partClass('content')" data-ylc-part="content" v-html="item.contentHtml" />
@@ -326,16 +419,17 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                   :class="partClass('buttonGhost', hasLiked(item.id))"
                   data-ylc-part="button-ghost"
                   data-action="like"
+                  :aria-label="messages.likeAction"
                   :data-active="hasLiked(item.id) ? 'true' : 'false'"
                   @click="toggleLike(item)"
                 >
                   👍 {{ item.likeCount }}
                 </button>
                 <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="reply" @click="startReply(item)">
-                  回复
+                  {{ messages.replyAction }}
                 </button>
                 <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="report" @click="toggleReport(item.id)">
-                  举报
+                  {{ messages.reportAction }}
                 </button>
               </div>
 
@@ -345,9 +439,9 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                     {{ opt.label }}
                   </option>
                 </select>
-                <input v-model="reportDetail" type="text" :class="partClass('input')" data-ylc-part="input" placeholder="补充说明（选填）" maxlength="300">
+                <input v-model="reportDetail" type="text" :class="partClass('input')" data-ylc-part="input" :placeholder="messages.reportDetailPlaceholder" maxlength="300">
                 <button type="button" :class="partClass('buttonSmall')" data-ylc-part="button-small" @click="submitReport(item)">
-                  提交举报
+                  {{ messages.submitReport }}
                 </button>
               </div>
 
@@ -356,7 +450,7 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                   <slot name="child" v-bind="{ ...slotCtx, child, parent: item }">
                     <div :class="partClass('itemMeta')" data-ylc-part="item-meta">
                       <span :class="partClass('author')" data-ylc-part="author">{{ child.authorDisplay }}</span>
-                      <span v-if="child.replyToSnapshot" :class="partClass('replyTo')" data-ylc-part="reply-to">回复 @{{ child.replyToSnapshot.authorDisplay }}</span>
+                      <span v-if="child.replyToSnapshot" :class="partClass('replyTo')" data-ylc-part="reply-to">{{ messages.replyToPrefix }} @{{ child.replyToSnapshot.authorDisplay }}</span>
                       <time :class="partClass('time')" data-ylc-part="time">{{ formatTime(child.createdAt) }}</time>
                     </div>
                     <div :class="partClass('content')" data-ylc-part="content" v-html="child.contentHtml" />
@@ -366,13 +460,14 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                         :class="partClass('buttonGhost', hasLiked(child.id))"
                         data-ylc-part="button-ghost"
                         data-action="like"
+                        :aria-label="messages.likeAction"
                         :data-active="hasLiked(child.id) ? 'true' : 'false'"
                         @click="toggleLike(child)"
                       >
                         👍 {{ child.likeCount }}
                       </button>
                       <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="reply" @click="startReply(child)">
-                        回复
+                        {{ messages.replyAction }}
                       </button>
                     </div>
                   </slot>
@@ -387,7 +482,7 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
     <div v-if="nextCursor" :class="partClass('more')" data-ylc-part="more">
       <slot name="more" v-bind="slotCtx">
         <button type="button" :class="partClass('buttonSecondary')" data-ylc-part="button-secondary" :disabled="loadingMore" @click="fetchThread(true)">
-          {{ loadingMore ? '加载中...' : '加载更多评论' }}
+          {{ loadingMore ? messages.loadingMore : messages.loadMore }}
         </button>
       </slot>
     </div>

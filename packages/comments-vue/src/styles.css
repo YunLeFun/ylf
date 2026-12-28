@@ -168,19 +168,106 @@ html.dark .ylc-root {
 
 .ylc-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
 }
 
 .ylc-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   color: var(--ylc-text-muted);
   font-size: 0.75rem;
 }
 
+.ylc-root .ylc-md-tip-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.5rem;
+  border: var(--ylc-border-width) solid var(--ylc-border);
+  border-radius: var(--ylc-radius-pill);
+  background: transparent;
+  color: var(--ylc-text-muted);
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ylc-root .ylc-md-tip-trigger:hover,
+.ylc-root .ylc-hint[data-open='true'] .ylc-md-tip-trigger {
+  border-color: var(--ylc-border-focus);
+  color: var(--ylc-text);
+}
+
+.ylc-md-tip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 999px;
+  border: 1px solid currentcolor;
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.ylc-md-tip-popover {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 0;
+  z-index: 20;
+  min-width: 13.5rem;
+  padding: 0.65rem 0.75rem;
+  border: var(--ylc-border-width) solid var(--ylc-border);
+  border-radius: var(--ylc-radius-sm);
+  background: var(--ylc-bg);
+  color: var(--ylc-text);
+  box-shadow: var(--ylc-shadow);
+  font-size: 0.75rem;
+}
+
+.ylc-md-tip-title {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.ylc-root .ylc-md-tip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ylc-md-tip-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--ylc-text-muted);
+}
+
+.ylc-md-tip-list code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  background: color-mix(in srgb, var(--ylc-text) 6%, transparent);
+  color: var(--ylc-text);
+  font-family: var(--ylc-font-mono);
+  font-size: 0.7rem;
+}
+
 .ylc-root .ylc-btn {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   gap: 0.3rem;
@@ -193,6 +280,7 @@ html.dark .ylc-root {
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 1.25;
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
 }

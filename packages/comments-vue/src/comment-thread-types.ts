@@ -3,6 +3,7 @@ import type {
   ReportReasonCode,
   ResolveThreadResponse,
 } from '@yunlefun/comments'
+import type { CommentThreadLocale, CommentThreadMessages } from './i18n'
 import type { ReportOption, UseCommentThreadReturn } from './useCommentThread'
 
 export const COMMENT_THREAD_PRESETS = [
@@ -115,6 +116,8 @@ export interface CommentThreadSlotContext {
   reportReason: ReportReasonCode
   reportDetail: string
   reportOptions: ReportOption[]
+  locale: CommentThreadLocale
+  messages: CommentThreadMessages
   fetchThread: UseCommentThreadReturn['fetchThread']
   refresh: UseCommentThreadReturn['refresh']
   loadMore: UseCommentThreadReturn['loadMore']

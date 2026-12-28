@@ -377,4 +377,46 @@ describe('@yunlefun/comments-vue', () => {
     expect(unstyledWrapper.find('[data-ylc-part="root"]').attributes('data-ylc-preset')).toBe('unstyled')
     expect(unstyledWrapper.html()).not.toMatch(/class="[^"]*\bylc-/)
   })
+
+  it('supports zh-CN short submit label, English locale, and interactive Markdown tip', async () => {
+    const client = {
+      resolveThread: vi.fn(async () => ({
+        spaceKey: 'blog:yunyoujun',
+        canonicalKey: '/i18n',
+        resolvedFromAlias: false,
+        readonlyMode: false,
+        thread: { id: 't4', canonicalKey: '/i18n', title: 'i18n', status: 'open' as const, approvedCount: 0, viewCount: 1, reactionCounts: {} },
+        comments: [],
+        nextCursor: null,
+        myReactions: { thread: [], comments: {} },
+      })),
+    } as unknown as YunleCommentsClient
+
+    const zhWrapper = mount(CommentThread, {
+      props: { client, spaceKey: 'blog:yunyoujun', threadKey: '/i18n' },
+    })
+    await flushPromises()
+    expect(zhWrapper.find('button[type="submit"]').text()).toBe('发表')
+    const zhTipBtn = zhWrapper.find('.ylc-md-tip-trigger')
+    expect(zhTipBtn.attributes('aria-expanded')).toBe('false')
+    expect(zhWrapper.find('.ylc-md-tip-popover').exists()).toBe(false)
+    await zhTipBtn.trigger('click')
+    expect(zhTipBtn.attributes('aria-expanded')).toBe('true')
+    expect(zhWrapper.find('.ylc-md-tip-popover').exists()).toBe(true)
+    expect(zhWrapper.find('.ylc-md-tip-popover').text()).toContain('**粗体**')
+    await zhTipBtn.trigger('click')
+    expect(zhTipBtn.attributes('aria-expanded')).toBe('false')
+    expect(zhWrapper.find('.ylc-md-tip-popover').exists()).toBe(false)
+
+    const enWrapper = mount(CommentThread, {
+      props: { client, spaceKey: 'blog:yunyoujun', threadKey: '/i18n', locale: 'en' },
+    })
+    await flushPromises()
+    expect(enWrapper.find('.ylc-title').text()).toContain('Comments')
+    expect(enWrapper.find('button[type="submit"]').text()).toBe('Post')
+    expect(enWrapper.find('.ylc-powered').text()).toContain('Powered by Yunle Comments')
+    expect(enWrapper.find('.ylc-empty').text()).toContain('No comments yet')
+    await enWrapper.find('.ylc-md-tip-trigger').trigger('click')
+    expect(enWrapper.find('.ylc-md-tip-popover').text()).toContain('Markdown syntax')
+  })
 })
