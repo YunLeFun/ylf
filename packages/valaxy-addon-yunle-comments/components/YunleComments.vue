@@ -7,6 +7,7 @@ import type {
 } from '@yunlefun/comments-vue'
 import { CommentThread } from '@yunlefun/comments-vue'
 import { computed } from 'vue'
+import { useValaxyCommentLocale } from '../client/locale'
 import '@yunlefun/comments-vue/style.css'
 import '../style.css'
 
@@ -37,6 +38,7 @@ const props = withDefaults(defineProps<{
 
 const normalizedThreadKey = computed(() => props.threadKey || '/')
 const isUnstyled = computed(() => props.unstyled || props.preset === 'unstyled')
+const resolvedLocale = useValaxyCommentLocale(() => props.locale)
 </script>
 
 <template>
@@ -55,7 +57,7 @@ const isUnstyled = computed(() => props.unstyled || props.preset === 'unstyled')
         :tokens="tokens"
         :unstyled="isUnstyled"
         :classes="classes"
-        :locale="locale"
+        :locale="resolvedLocale"
         :messages="messages"
         :get-access-token="getAccessToken"
       >
