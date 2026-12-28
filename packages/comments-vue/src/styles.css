@@ -131,18 +131,46 @@ html.dark .ylc-powered-brand:hover {
   flex-shrink: 0;
 }
 
+.ylc-root .ylc-auth-gate-box {
+  min-height: 48px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 12px;
+}
+
 .ylc-auth-gate {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 12px;
 }
 
 .ylc-auth-gate-text {
+  min-width: 0;
   margin: 0;
   color: var(--ylc-text-muted);
-  font-size: 0.875rem;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.ylc-root .ylc-login-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ylc-login-mark {
+  display: block;
+  width: 16px;
+  height: 11px;
+  flex-shrink: 0;
 }
 
 .ylc-user-bar {
@@ -399,7 +427,12 @@ html.dark .ylc-powered-brand:hover {
 
 .ylc-root .ylc-btn--ghost:hover,
 .ylc-root .ylc-btn--ghost.ylc-is-active {
-  color: var(--ylc-brand);
+  color: #2563eb;
+}
+
+html.dark .ylc-root .ylc-btn--ghost:hover,
+html.dark .ylc-root .ylc-btn--ghost.ylc-is-active {
+  color: #60a5fa;
 }
 
 .ylc-notice {
@@ -582,9 +615,89 @@ html.dark .ylc-powered-brand:hover {
 
 .ylc-item-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 16px;
+  min-height: 28px;
   margin-top: 0.4rem;
+}
+
+.ylc-root .ylc-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 32px;
+  min-height: 32px;
+  margin: -6px -4px;
+  padding: 6px 4px;
+  font-size: 13px;
+  line-height: 1;
+  transition:
+    color 150ms ease,
+    opacity 150ms ease,
+    transform 120ms ease;
+}
+
+.ylc-root .ylc-action-btn:active {
+  transform: scale(0.92);
+}
+
+.ylc-action-icon {
+  display: block;
+  flex-shrink: 0;
+}
+
+.ylc-like-icon {
+  transform-origin: 20% 80%;
+}
+
+.ylc-like-icon.is-popping {
+  animation: ylc-like-pop 360ms cubic-bezier(0.2, 0.8, 0.3, 1.2);
+}
+
+@keyframes ylc-like-pop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  30% {
+    transform: scale(0.8) rotate(0deg);
+  }
+  60% {
+    transform: scale(1.18) rotate(-10deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.ylc-like-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.ylc-root .ylc-action-report {
+  margin-left: auto;
+  opacity: 0.7;
+}
+
+.ylc-root .ylc-action-report:hover,
+.ylc-root .ylc-action-report:focus-visible {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ylc-root .ylc-action-btn {
+    transition:
+      color 150ms ease,
+      opacity 150ms ease;
+  }
+
+  .ylc-root .ylc-action-btn:active {
+    transform: none;
+  }
+
+  .ylc-like-icon.is-popping {
+    animation: none;
+  }
 }
 
 .ylc-report-box {

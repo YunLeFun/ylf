@@ -132,6 +132,38 @@ const mdTipRef = ref<HTMLElement | null>(null)
 const mdTipOpen = ref(false)
 const mdTipPinned = ref(false)
 const failedAvatarUrls = ref<Set<string>>(new Set())
+const poppingLikeIds = ref<Set<string>>(new Set())
+const likePopTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function clearLikePop(id: string) {
+  const timer = likePopTimers.get(id)
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    likePopTimers.delete(id)
+  }
+  if (!poppingLikeIds.value.has(id))
+    return
+  const next = new Set(poppingLikeIds.value)
+  next.delete(id)
+  poppingLikeIds.value = next
+}
+
+function triggerLikePop(id: string) {
+  clearLikePop(id)
+  const next = new Set(poppingLikeIds.value)
+  next.add(id)
+  poppingLikeIds.value = next
+  likePopTimers.set(id, setTimeout(() => {
+    clearLikePop(id)
+  }, 400))
+}
+
+async function handleToggleLike(item: CommentThreadItem) {
+  const wasLiked = hasLiked(item.id)
+  await toggleLike(item)
+  if (!wasLiked && hasLiked(item.id))
+    triggerLikePop(item.id)
+}
 
 function hasValidAvatar(url: string | null | undefined): url is string {
   return Boolean(url && !failedAvatarUrls.value.has(url))
@@ -186,6 +218,10 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   failedAvatarUrls.value = new Set()
+  for (const timer of likePopTimers.values())
+    clearTimeout(timer)
+  likePopTimers.clear()
+  poppingLikeIds.value = new Set()
   if (typeof document !== 'undefined') {
     document.removeEventListener('pointerdown', handleDocumentPointerDown)
     document.removeEventListener('keydown', handleDocumentKeydown)
@@ -356,20 +392,37 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
     </slot>
 
     <slot name="composer" v-bind="slotCtx">
-      <div v-if="!isReadonly && requiresLogin" :class="partClass('composer')" data-ylc-part="composer" data-ylc-auth-gate="true">
+      <div
+        v-if="!isReadonly && requiresLogin"
+        :class="[partClass('composer'), isUnstyled ? undefined : 'ylc-auth-gate-box'].filter(Boolean).join(' ') || undefined"
+        data-ylc-part="composer"
+        data-ylc-auth-gate="true"
+      >
         <div :class="isUnstyled ? undefined : 'ylc-auth-gate'">
           <p :class="isUnstyled ? undefined : 'ylc-auth-gate-text'">
             {{ messages.loginRequiredPrompt }}
           </p>
           <button
             type="button"
-            :class="partClass('button')"
+            :class="[partClass('button'), isUnstyled ? undefined : 'ylc-login-btn'].filter(Boolean).join(' ') || undefined"
             data-ylc-part="button"
             data-testid="yunle-login-btn"
             :disabled="authLoading"
             @click="emit('login')"
           >
-            {{ authLoading ? messages.loggingIn : messages.loginAction }}
+            <svg
+              :class="isUnstyled ? undefined : 'ylc-login-mark'"
+              width="16"
+              height="11"
+              viewBox="0 0 100 70"
+              fill="currentColor"
+              aria-hidden="true"
+            >
+              <path d="M44 35 27.5 44.526V25.474L44 35Z" />
+              <path d="M74 35a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+              <path fill-rule="evenodd" d="M85 0H15v15H0v40h15v15h70V55h15V15H85V0Zm0 15H15v40h70V15Z" clip-rule="evenodd" />
+            </svg>
+            <span>{{ authLoading ? messages.loggingIn : messages.loginAction }}</span>
           </button>
         </div>
       </div>
@@ -518,21 +571,82 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
               <div v-if="item.status !== 'deleted'" :class="partClass('itemActions')" data-ylc-part="item-actions">
                 <button
                   type="button"
-                  :class="partClass('buttonGhost', hasLiked(item.id))"
+                  :class="[partClass('buttonGhost', hasLiked(item.id)), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
                   data-ylc-part="button-ghost"
                   data-action="like"
                   :aria-label="`${messages.likeAction} (${item.likeCount})`"
                   :aria-pressed="hasLiked(item.id) ? 'true' : 'false'"
                   :data-active="hasLiked(item.id) ? 'true' : 'false'"
-                  @click="toggleLike(item)"
+                  @click="handleToggleLike(item)"
                 >
-                  👍 {{ item.likeCount }}
+                  <svg
+                    :class="isUnstyled ? undefined : ['ylc-action-icon', 'ylc-like-icon', { 'is-popping': poppingLikeIds.has(item.id) }]"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    @animationend="clearLikePop(item.id)"
+                  >
+                    <path d="M7 10v12" />
+                    <path
+                      d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"
+                      :fill="hasLiked(item.id) ? 'currentColor' : 'none'"
+                    />
+                  </svg>
+                  <span v-if="item.likeCount > 0" :class="isUnstyled ? undefined : 'ylc-like-count'">{{ item.likeCount }}</span>
                 </button>
-                <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="reply" @click="startReply(item)">
-                  {{ messages.replyAction }}
+                <button
+                  type="button"
+                  :class="[partClass('buttonGhost'), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
+                  data-ylc-part="button-ghost"
+                  data-action="reply"
+                  @click="startReply(item)"
+                >
+                  <svg
+                    :class="isUnstyled ? undefined : 'ylc-action-icon'"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+                  </svg>
+                  <span>{{ messages.replyAction }}</span>
                 </button>
-                <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="report" @click="toggleReport(item.id)">
-                  {{ messages.reportAction }}
+                <button
+                  type="button"
+                  :class="[partClass('buttonGhost'), isUnstyled ? undefined : 'ylc-action-btn ylc-action-report'].filter(Boolean).join(' ') || undefined"
+                  data-ylc-part="button-ghost"
+                  data-action="report"
+                  :aria-label="messages.reportAction"
+                  :title="messages.reportAction"
+                  @click="toggleReport(item.id)"
+                >
+                  <svg
+                    :class="isUnstyled ? undefined : 'ylc-action-icon'"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                    <line x1="4" x2="4" y1="22" y2="15" />
+                  </svg>
                 </button>
               </div>
 
@@ -576,18 +690,57 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                         <div v-if="child.status !== 'deleted'" :class="partClass('itemActions')" data-ylc-part="item-actions">
                           <button
                             type="button"
-                            :class="partClass('buttonGhost', hasLiked(child.id))"
+                            :class="[partClass('buttonGhost', hasLiked(child.id)), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
                             data-ylc-part="button-ghost"
                             data-action="like"
                             :aria-label="`${messages.likeAction} (${child.likeCount})`"
                             :aria-pressed="hasLiked(child.id) ? 'true' : 'false'"
                             :data-active="hasLiked(child.id) ? 'true' : 'false'"
-                            @click="toggleLike(child)"
+                            @click="handleToggleLike(child)"
                           >
-                            👍 {{ child.likeCount }}
+                            <svg
+                              :class="isUnstyled ? undefined : ['ylc-action-icon', 'ylc-like-icon', { 'is-popping': poppingLikeIds.has(child.id) }]"
+                              width="16"
+                              height="16"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.75"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              aria-hidden="true"
+                              @animationend="clearLikePop(child.id)"
+                            >
+                              <path d="M7 10v12" />
+                              <path
+                                d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"
+                                :fill="hasLiked(child.id) ? 'currentColor' : 'none'"
+                              />
+                            </svg>
+                            <span v-if="child.likeCount > 0" :class="isUnstyled ? undefined : 'ylc-like-count'">{{ child.likeCount }}</span>
                           </button>
-                          <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="reply" @click="startReply(child)">
-                            {{ messages.replyAction }}
+                          <button
+                            type="button"
+                            :class="[partClass('buttonGhost'), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
+                            data-ylc-part="button-ghost"
+                            data-action="reply"
+                            @click="startReply(child)"
+                          >
+                            <svg
+                              :class="isUnstyled ? undefined : 'ylc-action-icon'"
+                              width="14"
+                              height="14"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="1.75"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              aria-hidden="true"
+                            >
+                              <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+                            </svg>
+                            <span>{{ messages.replyAction }}</span>
                           </button>
                         </div>
                       </div>

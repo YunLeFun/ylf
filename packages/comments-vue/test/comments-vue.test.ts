@@ -91,7 +91,9 @@ describe('@yunlefun/comments-vue', () => {
     expect(wrapper.text()).toContain('3')
 
     // Report
-    const reportToggle = wrapper.findAll('.ylc-item-actions button').find(b => b.text() === '举报')!
+    const reportToggle = wrapper.find('.ylc-item-actions button[data-action="report"]')
+    expect(reportToggle.attributes('aria-label')).toBe('举报')
+    expect(reportToggle.attributes('title')).toBe('举报')
     await reportToggle.trigger('click')
     await wrapper.find('.ylc-report-box button').trigger('click')
     await flushPromises()
@@ -569,8 +571,16 @@ describe('@yunlefun/comments-vue', () => {
     const firstMaskId = firstSvg.find('mask').attributes('id')
     expect(firstMaskId).toBeTruthy()
     expect(first!.find('[data-ylc-auth-gate="true"]').exists()).toBe(true)
+    expect(first!.find('.ylc-auth-gate-text').text()).toBe('登录云乐坊账号，参与评论')
+    const loginBtn = first!.find('[data-testid="yunle-login-btn"]')
+    expect(loginBtn.text()).toBe('登录')
+    expect(loginBtn.find('svg.ylc-login-mark').exists()).toBe(true)
+    expect(first!.html()).not.toContain('👍')
+    const childLikeBtn = first!.find('.ylc-child button[data-action="like"]')
+    expect(childLikeBtn.attributes('aria-label')).toBe('点赞 (0)')
+    expect(childLikeBtn.find('.ylc-like-count').exists()).toBe(false)
     expect(first!.find('input[autocomplete="nickname"]').exists()).toBe(false)
-    await first!.find('[data-testid="yunle-login-btn"]').trigger('click')
+    await loginBtn.trigger('click')
     expect(first!.emitted('login')).toHaveLength(1)
 
     // Guest like & report remain usable without login
