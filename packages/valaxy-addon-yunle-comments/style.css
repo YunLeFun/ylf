@@ -1,0 +1,8 @@
+.ylc-valaxy-host {
+  --ylc-brand: var(--va-c-primary, #0078e7);
+  --ylc-text: var(--va-c-text, #1f2937);
+  --ylc-text-muted: var(--va-c-text-3, #6b7280);
+  --ylc-bg: var(--va-c-bg, #ffffff);
+  --ylc-bg-soft: var(--va-c-bg-soft, #f8fafc);
+  --ylc-border: var(--yun-surface-line, rgb(128 128 128 / 0.22));
+}

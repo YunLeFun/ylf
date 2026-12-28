@@ -1,0 +1,61 @@
+{
+  "name": "@yunlefun/comments-vue",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Precompiled Vue 3 components for YunLeFun 云言 (Comments Platform)",
+  "license": "MIT",
+  "homepage": "https://github.com/YunLeFun/ylf/tree/main/packages/comments-vue#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YunLeFun/ylf.git",
+    "directory": "packages/comments-vue"
+  },
+  "bugs": {
+    "url": "https://github.com/YunLeFun/ylf/issues"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs"
+    },
+    "./admin": {
+      "types": "./dist/admin.d.ts",
+      "import": "./dist/admin.mjs"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@yunlefun/comments": "workspace:*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "^6.0.1",
+    "@vue/test-utils": "^2.4.6",
+    "happy-dom": "^17.6.3",
+    "typescript": "catalog:",
+    "vite": "^7.3.8",
+    "vitest": "catalog:",
+    "vue": "^3.5.13",
+    "vue-tsc": "^2.2.8"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "build": "vite build && vue-tsc -p tsconfig.build.json --declaration --emitDeclarationOnly",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run test"
+  }
+}

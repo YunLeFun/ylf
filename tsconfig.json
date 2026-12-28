@@ -31,6 +31,8 @@
     "**/dist",
     // This Node SDK checks its own types without CLI-only Bun ambient types.
     "packages/support-client",
+    "packages/comments-vue",
+    "packages/valaxy-addon-yunle-comments",
     "packages/rs"
   ]
 }
