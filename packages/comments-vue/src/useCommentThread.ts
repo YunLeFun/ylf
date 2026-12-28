@@ -5,8 +5,10 @@ import type {
   ResolveThreadResponse,
 } from '@yunlefun/comments'
 import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
+import type { CommentThreadLocale, CommentThreadMessages } from './i18n'
 import { YunleCommentsClient, YunleCommentsError } from '@yunlefun/comments'
 import { computed, onMounted, ref, toValue, watch } from 'vue'
+import { mergeCommentMessages, resolveCommentLocale } from './i18n'
 
 export interface ReportOption {
   value: ReportReasonCode
@@ -23,6 +25,8 @@ export interface UseCommentThreadOptions {
   readonly?: MaybeRefOrGetter<boolean | undefined>
   pageSize?: MaybeRefOrGetter<number | undefined>
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
+  locale?: MaybeRefOrGetter<string | undefined>
+  messages?: MaybeRefOrGetter<Partial<CommentThreadMessages> | undefined>
   autoLoad?: boolean
   storageKey?: string
   onLoaded?: (payload: ResolveThreadResponse) => void
@@ -51,7 +55,9 @@ export interface UseCommentThreadReturn {
   reportingId: Ref<string | null>
   reportReason: Ref<ReportReasonCode>
   reportDetail: Ref<string>
-  reportOptions: ReportOption[]
+  reportOptions: ComputedRef<ReportOption[]>
+  locale: ComputedRef<CommentThreadLocale>
+  messages: ComputedRef<CommentThreadMessages>
   fetchThread: (append?: boolean) => Promise<void>
   refresh: () => Promise<void>
   loadMore: () => Promise<void>
@@ -73,8 +79,15 @@ export const DEFAULT_REPORT_OPTIONS: ReportOption[] = [
   { value: 'other', label: '其他' },
 ]
 
+const REPORT_REASON_ORDER: ReportReasonCode[] = ['spam', 'harassment', 'illegal', 'nsfw', 'other']
+
 export function useCommentThread(options: UseCommentThreadOptions): UseCommentThreadReturn {
   const storageKey = options.storageKey ?? 'yunle-comments-guest-profile'
+  const locale = computed(() => resolveCommentLocale(toValue(options.locale)))
+  const messages = computed(() => mergeCommentMessages(locale.value, toValue(options.messages)))
+  const reportOptions = computed<ReportOption[]>(() =>
+    REPORT_REASON_ORDER.map(value => ({ value, label: messages.value.reportReasons[value] })),
+  )
 
   const resolvedClient = computed(() => toValue(options.client) ?? new YunleCommentsClient({
     baseUrl: toValue(options.baseUrl) ?? 'https://api.yunle.fun',
@@ -137,7 +150,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     const date = new Date(iso)
     if (Number.isNaN(date.getTime()))
       return iso
-    return new Intl.DateTimeFormat('zh-CN', {
+    return new Intl.DateTimeFormat(locale.value === 'en' ? 'en-US' : 'zh-CN', {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -177,8 +190,8 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     }
     catch (err) {
       errorMessage.value = err instanceof YunleCommentsError
-        ? `评论加载失败：${err.message}`
-        : '评论服务暂时不可用，请稍后重试。'
+        ? `${messages.value.loadErrorPrefix}${err.message}`
+        : messages.value.loadErrorFallback
       options.onError?.(err)
     }
     finally {
@@ -222,17 +235,17 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       replyTo.value = null
       options.onSubmitted?.(res)
       if (res.comment.status === 'waiting') {
-        noticeMessage.value = '评论已提交，正在等待审核通过后展示。'
+        noticeMessage.value = messages.value.submittedWaiting
       }
       else {
-        noticeMessage.value = '评论发布成功！'
+        noticeMessage.value = messages.value.submittedSuccess
         await fetchThread(false)
       }
     }
     catch (err) {
       errorMessage.value = err instanceof YunleCommentsError
-        ? `发布失败：${err.message}`
-        : '发布失败，请稍后重试。'
+        ? `${messages.value.submitErrorPrefix}${err.message}`
+        : messages.value.submitErrorFallback
       options.onError?.(err)
     }
     finally {
@@ -257,8 +270,8 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     }
     catch (err) {
       errorMessage.value = err instanceof YunleCommentsError
-        ? `操作失败：${err.message}`
-        : '点赞失败，请稍后重试。'
+        ? `${messages.value.likeErrorPrefix}${err.message}`
+        : messages.value.likeErrorFallback
       options.onError?.(err)
     }
   }
@@ -289,12 +302,12 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       })
       reportingId.value = null
       reportDetail.value = ''
-      noticeMessage.value = '已收到你的举报，感谢共同维护讨论环境。'
+      noticeMessage.value = messages.value.reportSuccess
     }
     catch (err) {
       errorMessage.value = err instanceof YunleCommentsError
-        ? `举报失败：${err.message}`
-        : '举报失败，请稍后重试。'
+        ? `${messages.value.reportErrorPrefix}${err.message}`
+        : messages.value.reportErrorFallback
       options.onError?.(err)
     }
   }
@@ -333,7 +346,9 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     reportingId,
     reportReason,
     reportDetail,
-    reportOptions: DEFAULT_REPORT_OPTIONS,
+    reportOptions,
+    locale,
+    messages,
     fetchThread,
     refresh,
     loadMore,
