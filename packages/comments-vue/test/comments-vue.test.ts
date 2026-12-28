@@ -1,8 +1,11 @@
 import type { CommentProvider, YunleCommentsClient } from '@yunlefun/comments'
+import type { CommentThreadSlotContext } from '../src/comment-thread-types'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 import CommentModerationPanel from '../src/CommentModerationPanel.vue'
 import CommentThread from '../src/CommentThread.vue'
+import { useCommentThread } from '../src/useCommentThread'
 
 describe('@yunlefun/comments-vue', () => {
   it('mounts CommentThread, renders comments, submits, likes, and reports', async () => {
@@ -157,5 +160,139 @@ describe('@yunlefun/comments-vue', () => {
     await wrapper.findAll('.ylc-admin-reply-box button').find(b => b.text() === '发送回复')!.trigger('click')
     await flushPromises()
     expect(provider.replyComment).toHaveBeenCalledWith('c1', 'Thanks!', { threadKey: '/post' })
+  })
+
+  it('supports unstyled mode with custom classes and data-ylc-part hooks', async () => {
+    const client = {
+      resolveThread: vi.fn(async () => ({
+        spaceKey: 'blog:yunyoujun',
+        canonicalKey: '/about',
+        resolvedFromAlias: false,
+        readonlyMode: false,
+        thread: { id: 't1', canonicalKey: '/about', title: 'About', status: 'open' as const, approvedCount: 1, viewCount: 1, reactionCounts: {} },
+        comments: [{
+          id: 'c1',
+          rootId: null,
+          parentId: null,
+          authorType: 'guest' as const,
+          authorDisplay: 'Alice',
+          contentHtml: '<p>Hello unstyled</p>',
+          status: 'approved' as const,
+          isPinned: false,
+          likeCount: 0,
+          createdAt: '2026-12-28T00:00:00.000Z',
+          children: [],
+        }],
+        nextCursor: null,
+        myReactions: { thread: [], comments: {} },
+      })),
+    } as unknown as YunleCommentsClient
+
+    const wrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/about',
+        unstyled: true,
+        classes: {
+          root: 'custom-root',
+          item: 'custom-item',
+          button: 'custom-btn',
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.html()).not.toMatch(/class="[^"]*\bylc-/)
+    expect(wrapper.find('[data-ylc-part="root"]').classes()).toContain('custom-root')
+    expect(wrapper.find('[data-ylc-part="item"]').classes()).toContain('custom-item')
+    expect(wrapper.find('[data-ylc-part="button"]').classes()).toContain('custom-btn')
+  })
+
+  it('supports renderless default scoped slot and standalone useCommentThread', async () => {
+    const client = {
+      resolveThread: vi.fn(async () => ({
+        spaceKey: 'blog:yunyoujun',
+        canonicalKey: '/headless',
+        resolvedFromAlias: false,
+        readonlyMode: false,
+        thread: { id: 't2', canonicalKey: '/headless', title: 'Headless', status: 'open' as const, approvedCount: 1, viewCount: 3, reactionCounts: {} },
+        comments: [{
+          id: 'c9',
+          rootId: null,
+          parentId: null,
+          authorType: 'guest' as const,
+          authorDisplay: 'Miku',
+          contentHtml: '<p>Pure headless</p>',
+          status: 'approved' as const,
+          isPinned: false,
+          likeCount: 4,
+          createdAt: '2026-12-28T00:00:00.000Z',
+          children: [],
+        }],
+        nextCursor: null,
+        myReactions: { thread: [], comments: {} },
+      })),
+      createComment: vi.fn(async () => ({
+        comment: {
+          id: 'c10',
+          threadId: 't2',
+          canonicalKey: '/headless',
+          rootId: null,
+          parentId: null,
+          authorType: 'guest' as const,
+          authorDisplay: 'Anon',
+          contentHtml: '<p>Sent</p>',
+          status: 'approved' as const,
+          isPinned: false,
+          likeCount: 0,
+          createdAt: '2026-12-28T00:02:00.000Z',
+        },
+      })),
+      toggleReaction: vi.fn(async () => ({ active: true, count: 5, reactionCounts: { like: 5 } })),
+    } as unknown as YunleCommentsClient
+
+    const wrapper = mount(CommentThread, {
+      props: { client, spaceKey: 'blog:yunyoujun', threadKey: '/headless' },
+      slots: {
+        default: (ctx: CommentThreadSlotContext) => h('div', { class: 'my-headless' }, [
+          h('span', { class: 'my-author' }, ctx.comments[0]?.authorDisplay ?? ''),
+          h('button', { class: 'my-like', onClick: () => ctx.comments[0] && ctx.toggleLike(ctx.comments[0]) }, String(ctx.comments[0]?.likeCount ?? 0)),
+          h('button', {
+            class: 'my-send',
+            onClick: () => {
+              ctx.setContentMd('From slot')
+              return ctx.submit()
+            },
+          }, 'Send'),
+        ]),
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-ylc-part="root"]').exists()).toBe(false)
+    expect(wrapper.find('.my-author').text()).toBe('Miku')
+    await wrapper.find('.my-like').trigger('click')
+    await flushPromises()
+    expect(client.toggleReaction).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.my-like').text()).toBe('5')
+
+    await wrapper.find('.my-send').trigger('click')
+    await flushPromises()
+    expect(client.createComment).toHaveBeenCalledTimes(1)
+
+    const Host = defineComponent({
+      setup() {
+        const state = useCommentThread({
+          client,
+          spaceKey: 'blog:yunyoujun',
+          threadKey: '/headless',
+        })
+        return () => h('div', { class: 'composable-host' }, String(state.approvedCount.value))
+      },
+    })
+    const hostWrapper = mount(Host)
+    await flushPromises()
+    expect(hostWrapper.find('.composable-host').text()).toBe('1')
   })
 })

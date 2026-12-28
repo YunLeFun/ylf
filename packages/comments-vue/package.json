@@ -21,6 +21,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs"
     },
+    "./headless": {
+      "types": "./dist/headless.d.ts",
+      "import": "./dist/headless.mjs"
+    },
     "./admin": {
       "types": "./dist/admin.d.ts",
       "import": "./dist/admin.mjs"

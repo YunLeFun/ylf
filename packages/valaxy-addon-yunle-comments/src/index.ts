@@ -13,12 +13,16 @@ export interface YunleCommentsAddonOptions {
   showPoweredBy?: boolean
   /** Comments per cursor page. */
   pageSize?: number
+  /** Disable default `.ylc-*` visual classes and emit only `data-ylc-part` and custom `classes`. */
+  unstyled?: boolean
+  /** Signal Valaxy integrations to prefer the zero-CSS headless entrypoint. */
+  headless?: boolean
 }
 
 export interface ValaxyYunleCommentsAddon {
   name: typeof YUNLE_COMMENTS_ADDON_NAME
   enable: boolean
-  options: Required<Pick<YunleCommentsAddonOptions, 'baseUrl' | 'spaceKey' | 'enable' | 'readonly' | 'showPoweredBy' | 'pageSize'>>
+  options: Required<Pick<YunleCommentsAddonOptions, 'baseUrl' | 'spaceKey' | 'enable' | 'readonly' | 'showPoweredBy' | 'pageSize' | 'unstyled' | 'headless'>>
 }
 
 /**
@@ -27,6 +31,7 @@ export interface ValaxyYunleCommentsAddon {
  */
 export function addonYunleComments(options: YunleCommentsAddonOptions): ValaxyYunleCommentsAddon {
   const enable = options.enable ?? true
+  const headless = options.headless ?? false
   return {
     name: YUNLE_COMMENTS_ADDON_NAME,
     enable,
@@ -37,6 +42,8 @@ export function addonYunleComments(options: YunleCommentsAddonOptions): ValaxyYu
       readonly: options.readonly ?? false,
       showPoweredBy: options.showPoweredBy ?? true,
       pageSize: options.pageSize ?? 20,
+      unstyled: options.unstyled ?? headless,
+      headless,
     },
   }
 }

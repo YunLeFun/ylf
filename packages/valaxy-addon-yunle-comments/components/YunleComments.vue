@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CommentThreadClasses } from '@yunlefun/comments-vue'
 import { CommentThread } from '@yunlefun/comments-vue'
 import { computed } from 'vue'
 import '@yunlefun/comments-vue/style.css'
@@ -13,18 +14,22 @@ const props = withDefaults(defineProps<{
   readonly?: boolean
   showPoweredBy?: boolean
   pageSize?: number
+  unstyled?: boolean
+  classes?: CommentThreadClasses
+  getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
 }>(), {
   baseUrl: 'https://api.yunle.fun',
   readonly: false,
   showPoweredBy: true,
   pageSize: 20,
+  unstyled: false,
 })
 
 const normalizedThreadKey = computed(() => props.threadKey || '/')
 </script>
 
 <template>
-  <div class="ylc-valaxy-host">
+  <div :class="unstyled ? undefined : 'ylc-valaxy-host'">
     <ClientOnly>
       <CommentThread
         :base-url="baseUrl"
@@ -35,7 +40,35 @@ const normalizedThreadKey = computed(() => props.threadKey || '/')
         :readonly="readonly"
         :show-powered-by="showPoweredBy"
         :page-size="pageSize"
-      />
+        :unstyled="unstyled"
+        :classes="classes"
+        :get-access-token="getAccessToken"
+      >
+        <template v-if="$slots.default" #default="ctx">
+          <slot v-bind="ctx" />
+        </template>
+        <template v-if="$slots.header" #header="ctx">
+          <slot name="header" v-bind="ctx" />
+        </template>
+        <template v-if="$slots.composer" #composer="ctx">
+          <slot name="composer" v-bind="ctx" />
+        </template>
+        <template v-if="$slots.loading" #loading="ctx">
+          <slot name="loading" v-bind="ctx" />
+        </template>
+        <template v-if="$slots.empty" #empty="ctx">
+          <slot name="empty" v-bind="ctx" />
+        </template>
+        <template v-if="$slots.item" #item="ctx">
+          <slot name="item" v-bind="ctx" />
+        </template>
+        <template v-if="$slots.child" #child="ctx">
+          <slot name="child" v-bind="ctx" />
+        </template>
+        <template v-if="$slots.more" #more="ctx">
+          <slot name="more" v-bind="ctx" />
+        </template>
+      </CommentThread>
     </ClientOnly>
   </div>
 </template>

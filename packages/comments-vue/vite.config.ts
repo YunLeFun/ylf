@@ -10,6 +10,7 @@ export default defineConfig({
     lib: {
       entry: {
         index: resolve(import.meta.dirname, 'src/index.ts'),
+        headless: resolve(import.meta.dirname, 'src/headless.ts'),
         admin: resolve(import.meta.dirname, 'src/admin.ts'),
       },
       formats: ['es'],

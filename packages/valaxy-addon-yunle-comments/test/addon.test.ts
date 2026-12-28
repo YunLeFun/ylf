@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { addonYunleComments, YUNLE_COMMENTS_ADDON_NAME } from '../src/index.js'
 
@@ -10,7 +10,7 @@ describe('valaxy-addon-yunle-comments', () => {
     expect(pkg.name.startsWith('@')).toBe(false)
   })
 
-  it('builds addon config and honors enable flag', () => {
+  it('builds addon config and honors enable, unstyled, and headless flags', () => {
     const enabled = addonYunleComments({
       spaceKey: 'blog:yunyoujun',
       baseUrl: 'https://api.yunle.fun/',
@@ -25,10 +25,23 @@ describe('valaxy-addon-yunle-comments', () => {
         readonly: false,
         showPoweredBy: true,
         pageSize: 20,
+        unstyled: false,
+        headless: false,
       },
     })
 
+    const headless = addonYunleComments({ spaceKey: 'blog:yunyoujun', headless: true })
+    expect(headless.options.headless).toBe(true)
+    expect(headless.options.unstyled).toBe(true)
+
     const disabled = addonYunleComments({ spaceKey: 'blog:yunyoujun', enable: false })
     expect(disabled.enable).toBe(false)
+  })
+
+  it('ships a zero-CSS headless entrypoint in @yunlefun/comments-vue', () => {
+    const headlessDist = new URL('../../comments-vue/dist/headless.mjs', import.meta.url)
+    expect(existsSync(headlessDist)).toBe(true)
+    const content = readFileSync(headlessDist, 'utf8')
+    expect(content).not.toMatch(/\.css\b/)
   })
 })

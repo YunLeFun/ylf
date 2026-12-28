@@ -21,7 +21,12 @@
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
     },
+    "./headless": {
+      "types": "./dist/headless.d.mts",
+      "import": "./dist/headless.mjs"
+    },
     "./components/YunleComments.vue": "./components/YunleComments.vue",
+    "./components/YunleCommentsHeadless.vue": "./components/YunleCommentsHeadless.vue",
     "./style.css": "./style.css"
   },
   "main": "./dist/index.mjs",
