@@ -131,6 +131,19 @@ const markMaskId = useId()
 const mdTipRef = ref<HTMLElement | null>(null)
 const mdTipOpen = ref(false)
 const mdTipPinned = ref(false)
+const failedAvatarUrls = ref<Set<string>>(new Set())
+
+function hasValidAvatar(url: string | null | undefined): url is string {
+  return Boolean(url && !failedAvatarUrls.value.has(url))
+}
+
+function markAvatarFailed(url: string | null | undefined) {
+  if (!url || failedAvatarUrls.value.has(url))
+    return
+  const next = new Set(failedAvatarUrls.value)
+  next.add(url)
+  failedAvatarUrls.value = next
+}
 
 function openMdTipOnHover() {
   if (!mdTipPinned.value)
@@ -172,6 +185,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  failedAvatarUrls.value = new Set()
   if (typeof document !== 'undefined') {
     document.removeEventListener('pointerdown', handleDocumentPointerDown)
     document.removeEventListener('keydown', handleDocumentKeydown)
@@ -366,10 +380,12 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
         <div v-if="currentUser" :class="isUnstyled ? undefined : 'ylc-user-bar'" data-testid="yunle-user-bar">
           <div :class="isUnstyled ? undefined : 'ylc-user-info'">
             <img
-              v-if="currentUser.avatarUrl"
+              v-if="hasValidAvatar(currentUser.avatarUrl)"
               :src="currentUser.avatarUrl"
               :alt="currentUser.displayName"
               :class="isUnstyled ? undefined : 'ylc-user-avatar'"
+              referrerpolicy="no-referrer"
+              @error="markAvatarFailed(currentUser.avatarUrl)"
             >
             <div v-else :class="isUnstyled ? undefined : 'ylc-user-avatar ylc-user-avatar--fallback'">
               {{ currentUser.displayName.slice(0, 1) }}
@@ -479,12 +495,14 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
         <slot name="item" v-bind="{ ...slotCtx, item }">
           <div :class="partClass('itemMain')" data-ylc-part="item-main">
             <img
-              v-if="item.avatarUrl"
+              v-if="hasValidAvatar(item.avatarUrl)"
               :src="item.avatarUrl"
               :alt="item.authorDisplay"
               :class="partClass('avatar')"
               data-ylc-part="avatar"
               loading="lazy"
+              referrerpolicy="no-referrer"
+              @error="markAvatarFailed(item.avatarUrl)"
             >
             <div v-else :class="partClass('avatarFallback')" data-ylc-part="avatar-fallback">
               {{ item.authorDisplay.slice(0, 1) }}
@@ -533,28 +551,46 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
               <ul v-if="item.children.length > 0" :class="partClass('children')" data-ylc-part="children">
                 <li v-for="child in item.children" :key="child.id" :class="partClass('child')" data-ylc-part="child" :data-comment-id="child.id">
                   <slot name="child" v-bind="{ ...slotCtx, child, parent: item }">
-                    <div :class="partClass('itemMeta')" data-ylc-part="item-meta">
-                      <span :class="partClass('author')" data-ylc-part="author">{{ child.authorDisplay }}</span>
-                      <span v-if="child.replyToSnapshot" :class="partClass('replyTo')" data-ylc-part="reply-to">{{ messages.replyToPrefix }} @{{ child.replyToSnapshot.authorDisplay }}</span>
-                      <time :class="partClass('time')" data-ylc-part="time">{{ formatTime(child.createdAt) }}</time>
-                    </div>
-                    <div :class="partClass('content')" data-ylc-part="content" v-html="child.contentHtml" />
-                    <div v-if="child.status !== 'deleted'" :class="partClass('itemActions')" data-ylc-part="item-actions">
-                      <button
-                        type="button"
-                        :class="partClass('buttonGhost', hasLiked(child.id))"
-                        data-ylc-part="button-ghost"
-                        data-action="like"
-                        :aria-label="`${messages.likeAction} (${child.likeCount})`"
-                        :aria-pressed="hasLiked(child.id) ? 'true' : 'false'"
-                        :data-active="hasLiked(child.id) ? 'true' : 'false'"
-                        @click="toggleLike(child)"
+                    <div :class="isUnstyled ? undefined : 'ylc-child-main'">
+                      <img
+                        v-if="hasValidAvatar(child.avatarUrl)"
+                        :src="child.avatarUrl"
+                        :alt="child.authorDisplay"
+                        :class="isUnstyled ? undefined : 'ylc-avatar ylc-avatar--sm'"
+                        data-ylc-part="avatar"
+                        loading="lazy"
+                        referrerpolicy="no-referrer"
+                        @error="markAvatarFailed(child.avatarUrl)"
                       >
-                        👍 {{ child.likeCount }}
-                      </button>
-                      <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="reply" @click="startReply(child)">
-                        {{ messages.replyAction }}
-                      </button>
+                      <div v-else :class="isUnstyled ? undefined : 'ylc-avatar ylc-avatar--sm ylc-avatar--fallback'" data-ylc-part="avatar-fallback">
+                        {{ child.authorDisplay.slice(0, 1) }}
+                      </div>
+                      <div :class="partClass('body')" data-ylc-part="body">
+                        <div :class="partClass('itemMeta')" data-ylc-part="item-meta">
+                          <span :class="partClass('author')" data-ylc-part="author">{{ child.authorDisplay }}</span>
+                          <span v-if="child.badge" :class="partClass('badge')" data-ylc-part="badge" data-badge-kind="author">{{ child.badge }}</span>
+                          <span v-if="child.replyToSnapshot" :class="partClass('replyTo')" data-ylc-part="reply-to">{{ messages.replyToPrefix }} @{{ child.replyToSnapshot.authorDisplay }}</span>
+                          <time :class="partClass('time')" data-ylc-part="time">{{ formatTime(child.createdAt) }}</time>
+                        </div>
+                        <div :class="partClass('content')" data-ylc-part="content" v-html="child.contentHtml" />
+                        <div v-if="child.status !== 'deleted'" :class="partClass('itemActions')" data-ylc-part="item-actions">
+                          <button
+                            type="button"
+                            :class="partClass('buttonGhost', hasLiked(child.id))"
+                            data-ylc-part="button-ghost"
+                            data-action="like"
+                            :aria-label="`${messages.likeAction} (${child.likeCount})`"
+                            :aria-pressed="hasLiked(child.id) ? 'true' : 'false'"
+                            :data-active="hasLiked(child.id) ? 'true' : 'false'"
+                            @click="toggleLike(child)"
+                          >
+                            👍 {{ child.likeCount }}
+                          </button>
+                          <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="reply" @click="startReply(child)">
+                            {{ messages.replyAction }}
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </slot>
                 </li>

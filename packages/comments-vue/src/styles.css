@@ -467,6 +467,18 @@ html.dark .ylc-powered-brand:hover {
   font-weight: 600;
 }
 
+.ylc-avatar--sm {
+  flex: 0 0 1.5rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.75rem;
+}
+
+.ylc-child-main {
+  display: flex;
+  gap: 0.5rem;
+}
+
 .ylc-body {
   flex: 1;
   min-width: 0;
