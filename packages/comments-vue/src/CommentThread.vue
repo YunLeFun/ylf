@@ -13,6 +13,7 @@ import type {
   CommentThreadTokens,
 } from './comment-thread-types'
 import type { CommentThreadMessages } from './i18n'
+import type { CommentUserIdentity } from './useCommentThread'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, useSlots } from 'vue'
 import { useCommentThread } from './useCommentThread'
 
@@ -25,6 +26,7 @@ const props = withDefaults(defineProps<{
   pageUrl?: string
   readonly?: boolean
   showPoweredBy?: boolean
+  poweredByHref?: string
   pageSize?: number
   preset?: CommentThreadPreset
   tokens?: CommentThreadTokens
@@ -32,6 +34,8 @@ const props = withDefaults(defineProps<{
   classes?: CommentThreadClasses
   locale?: string
   messages?: Partial<CommentThreadMessages>
+  currentUser?: CommentUserIdentity | null
+  authLoading?: boolean
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
 }>(), {
   baseUrl: 'https://api.yunle.fun',
@@ -40,12 +44,15 @@ const props = withDefaults(defineProps<{
   pageSize: 20,
   preset: 'default',
   unstyled: false,
+  authLoading: false,
 })
 
 const emit = defineEmits<{
   loaded: [payload: ResolveThreadResponse]
   submitted: [payload: CreatedCommentResponse]
   error: [error: unknown]
+  login: []
+  logout: []
 }>()
 
 defineSlots<{
@@ -73,11 +80,14 @@ const state = useCommentThread({
   pageUrl: () => props.pageUrl,
   readonly: () => props.readonly,
   pageSize: () => props.pageSize,
+  currentUser: () => props.currentUser,
+  authLoading: () => props.authLoading,
   locale: () => props.locale,
   messages: () => props.messages,
-  getAccessToken: props.getAccessToken,
+  getAccessToken: () => props.getAccessToken?.(),
   onLoaded: payload => emit('loaded', payload),
   onSubmitted: payload => emit('submitted', payload),
+  onAuthRequired: () => emit('login'),
   onError: error => emit('error', error),
 })
 
@@ -87,6 +97,8 @@ const {
   submitting,
   errorMessage,
   noticeMessage,
+  currentUser,
+  requiresLogin,
   isReadonly,
   approvedCount,
   comments,
@@ -114,6 +126,8 @@ const {
 } = state
 
 const mdTipId = useId()
+const markBubbleId = useId()
+const markMaskId = useId()
 const mdTipRef = ref<HTMLElement | null>(null)
 const mdTipOpen = ref(false)
 const mdTipPinned = ref(false)
@@ -170,6 +184,9 @@ const slotCtx = reactive({
   submitting: state.submitting,
   errorMessage: state.errorMessage,
   noticeMessage: state.noticeMessage,
+  authPolicy: state.authPolicy,
+  currentUser: state.currentUser,
+  requiresLogin: state.requiresLogin,
   serverReadonly: state.serverReadonly,
   isReadonly: state.isReadonly,
   thread: state.thread,
@@ -289,14 +306,81 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
           <span :class="partClass('count')" data-ylc-part="count" data-testid="yunle-comment-count">{{ approvedCount }}</span>
         </h3>
         <span v-if="showPoweredBy" :class="partClass('powered')" data-ylc-part="powered">
-          <span>{{ messages.poweredByPrefix }}</span>{{ ' ' }}<strong>{{ messages.poweredByName }}</strong><template v-if="messages.poweredBySuffix">{{ ' ' }}<span>{{ messages.poweredBySuffix }}</span></template>
+          <span>{{ messages.poweredByPrefix }}</span>{{ ' ' }}<component
+            :is="poweredByHref ? 'a' : 'span'"
+            :class="isUnstyled ? undefined : 'ylc-powered-brand'"
+            :href="poweredByHref || undefined"
+            :target="poweredByHref ? '_blank' : undefined"
+            :rel="poweredByHref ? 'noopener noreferrer' : undefined"
+          >
+            <svg
+              :class="isUnstyled ? undefined : 'ylc-powered-mark'"
+              width="16"
+              height="16"
+              viewBox="0 0 48 48"
+              fill="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <path :id="markBubbleId" d="M6 33.8c0-6.6 4.6-11 10.6-11 2 0 3.5.5 4.9 1.3 2.1-3.1 5.6-4.9 9.6-4.9 7.1 0 12.1 5.2 12.1 12.4v2.8c0 5.9-4 10.2-10 10.2H20.6c-3.1 3.7-8 6.4-11.8 6.8-1.3.1-1.8-1-.8-2.3 1.3-1.7 2.2-3.7 2.4-6-2.9-2-4.4-5.3-4.4-9.3" />
+                <mask :id="markMaskId">
+                  <rect width="48" height="48" fill="#fff" />
+                  <use :href="`#${markBubbleId}`" fill="#000" stroke="#000" stroke-width="5.6" stroke-linejoin="round" transform="matrix(.85 0 0 .85 -3.4 -3.1)" />
+                </mask>
+              </defs>
+              <g fill="currentColor">
+                <g :mask="`url(#${markMaskId})`">
+                  <use :href="`#${markBubbleId}`" transform="matrix(-.64 0 0 .64 50.49 -5.82)" />
+                </g>
+                <use :href="`#${markBubbleId}`" transform="matrix(.85 0 0 .85 -3.4 -3.1)" />
+              </g>
+            </svg>
+            <strong>{{ messages.poweredByName }}</strong>
+          </component><template v-if="messages.poweredBySuffix">{{ ' ' }}<span>{{ messages.poweredBySuffix }}</span></template>
         </span>
       </header>
     </slot>
 
     <slot name="composer" v-bind="slotCtx">
-      <form v-if="!isReadonly" :class="partClass('composer')" data-ylc-part="composer" @submit.prevent="submit">
-        <div :class="partClass('metaRow')" data-ylc-part="meta-row">
+      <div v-if="!isReadonly && requiresLogin" :class="partClass('composer')" data-ylc-part="composer" data-ylc-auth-gate="true">
+        <div :class="isUnstyled ? undefined : 'ylc-auth-gate'">
+          <p :class="isUnstyled ? undefined : 'ylc-auth-gate-text'">
+            {{ messages.loginRequiredPrompt }}
+          </p>
+          <button
+            type="button"
+            :class="partClass('button')"
+            data-ylc-part="button"
+            data-testid="yunle-login-btn"
+            :disabled="authLoading"
+            @click="emit('login')"
+          >
+            {{ authLoading ? messages.loggingIn : messages.loginAction }}
+          </button>
+        </div>
+      </div>
+      <div v-else-if="!isReadonly && loading && !currentUser" :class="partClass('empty')" data-ylc-part="loading">
+        {{ messages.loading }}
+      </div>
+      <form v-else-if="!isReadonly" :class="partClass('composer')" data-ylc-part="composer" @submit.prevent="submit">
+        <div v-if="currentUser" :class="isUnstyled ? undefined : 'ylc-user-bar'" data-testid="yunle-user-bar">
+          <div :class="isUnstyled ? undefined : 'ylc-user-info'">
+            <img
+              v-if="currentUser.avatarUrl"
+              :src="currentUser.avatarUrl"
+              :alt="currentUser.displayName"
+              :class="isUnstyled ? undefined : 'ylc-user-avatar'"
+            >
+            <div v-else :class="isUnstyled ? undefined : 'ylc-user-avatar ylc-user-avatar--fallback'">
+              {{ currentUser.displayName.slice(0, 1) }}
+            </div>
+            <span>{{ messages.commentingAsPrefix }}<strong>{{ currentUser.displayName }}</strong></span>
+          </div>
+          <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-testid="yunle-logout-btn" @click="emit('logout')">
+            {{ messages.logoutAction }}
+          </button>
+        </div>
+        <div v-else :class="partClass('metaRow')" data-ylc-part="meta-row">
           <input v-model="nick" type="text" :class="partClass('input')" data-ylc-part="input" :placeholder="messages.nickPlaceholder" maxlength="50" autocomplete="nickname">
           <input v-model="email" type="email" :class="partClass('input')" data-ylc-part="input" :placeholder="messages.emailPlaceholder" maxlength="200" autocomplete="email">
           <input v-model="website" type="url" :class="partClass('input')" data-ylc-part="input" :placeholder="messages.websitePlaceholder" maxlength="200" autocomplete="url">

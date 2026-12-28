@@ -1,10 +1,11 @@
 import type {
+  AuthPolicy,
   CommentThreadItem,
   ReportReasonCode,
   ResolveThreadResponse,
 } from '@yunlefun/comments'
 import type { CommentThreadLocale, CommentThreadMessages } from './i18n'
-import type { ReportOption, UseCommentThreadReturn } from './useCommentThread'
+import type { CommentUserIdentity, ReportOption, UseCommentThreadReturn } from './useCommentThread'
 
 export const COMMENT_THREAD_PRESETS = [
   'default',
@@ -100,6 +101,9 @@ export interface CommentThreadSlotContext {
   submitting: boolean
   errorMessage: string
   noticeMessage: string
+  authPolicy: AuthPolicy
+  currentUser: CommentUserIdentity | null
+  requiresLogin: boolean
   serverReadonly: boolean
   isReadonly: boolean
   thread: ResolveThreadResponse['thread']

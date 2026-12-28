@@ -26,6 +26,12 @@ export interface CommentThreadMessages {
   submitReply: string
   submitting: string
   readonlyNotice: string
+  loginRequiredPrompt: string
+  loginAction: string
+  loggingIn: string
+  logoutAction: string
+  commentingAsPrefix: string
+  authRequiredError: string
   loading: string
   empty: string
   pinnedBadge: string
@@ -77,6 +83,12 @@ export const COMMENT_THREAD_MESSAGES: Record<CommentThreadLocale, CommentThreadM
     submitReply: '回复',
     submitting: '发送中...',
     readonlyNotice: '当前空间处于只读模式，暂不开放新评论。',
+    loginRequiredPrompt: '登录云乐坊账号后即可发表评论或回复（点赞和举报免登录）。',
+    loginAction: '使用云乐坊账号登录',
+    loggingIn: '跳转登录中...',
+    logoutAction: '退出登录',
+    commentingAsPrefix: '当前账号：',
+    authRequiredError: '请先登录云乐坊账号后再发表评论。',
     loading: '正在加载评论...',
     empty: '还没有评论，来说第一句吧。',
     pinnedBadge: '置顶',
@@ -132,6 +144,12 @@ export const COMMENT_THREAD_MESSAGES: Record<CommentThreadLocale, CommentThreadM
     submitReply: 'Reply',
     submitting: 'Posting...',
     readonlyNotice: 'Comments are currently read-only for this space.',
+    loginRequiredPrompt: 'Sign in with your YunLeFun account to post or reply (likes and reports work without signing in).',
+    loginAction: 'Sign in with YunLeFun',
+    loggingIn: 'Redirecting...',
+    logoutAction: 'Sign out',
+    commentingAsPrefix: 'Signed in as ',
+    authRequiredError: 'Please sign in with your YunLeFun account before posting.',
     loading: 'Loading comments...',
     empty: 'No comments yet. Be the first to say hi.',
     pinnedBadge: 'Pinned',

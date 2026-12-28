@@ -467,4 +467,102 @@ describe('@yunlefun/comments-vue', () => {
     capturedState.noticeMessage.value = 'Custom notice'
     expect(capturedState.noticeMessage.value).toBe('Custom notice')
   })
+
+  it('renders inline 16px SVG mark, optional poweredByHref, and user_only auth gate while keeping guest reactions', async () => {
+    const toggleReaction = vi.fn(async () => ({ active: true, count: 4, reactionCounts: { like: 4 } }))
+    const createReport = vi.fn(async () => ({ reportId: 'r1', status: 'open', created: true }))
+    const client = {
+      resolveThread: vi.fn(async () => ({
+        spaceKey: 'blog:yunyoujun',
+        canonicalKey: '/user-only',
+        resolvedFromAlias: false,
+        authPolicy: 'user_only',
+        readonlyMode: false,
+        thread: {
+          id: 't1',
+          canonicalKey: '/user-only',
+          title: 'Test',
+          status: 'open',
+          approvedCount: 1,
+          viewCount: 10,
+          reactionCounts: {},
+        },
+        comments: [
+          {
+            id: 'c1',
+            rootId: null,
+            parentId: null,
+            authorType: 'yunlefun_user',
+            authorDisplay: 'Alice',
+            contentHtml: '<p>Hello</p>',
+            status: 'approved',
+            isPinned: false,
+            likeCount: 3,
+            createdAt: '2026-12-28T00:00:00.000Z',
+            children: [],
+          },
+        ],
+        nextCursor: null,
+        myReactions: { thread: [], comments: {} },
+      })),
+      toggleReaction,
+      createReport,
+    } as unknown as YunleCommentsClient
+
+    // Mount both instances in the same Vue app so useId() produces distinct SVG mask IDs on one page
+    const DualHost = defineComponent({
+      setup() {
+        return () => h('div', [
+          h(CommentThread, {
+            client,
+            spaceKey: 'blog:yunyoujun',
+            threadKey: '/user-only',
+          }),
+          h(CommentThread, {
+            client,
+            spaceKey: 'blog:yunyoujun',
+            threadKey: '/user-only',
+            poweredByHref: 'https://comments.yunle.fun/',
+            currentUser: { displayName: '云游君' },
+          }),
+        ])
+      },
+    })
+    const wrapper = mount(DualHost)
+    await flushPromises()
+    const instances = wrapper.findAllComponents(CommentThread)
+    expect(instances).toHaveLength(2)
+    const [first, second] = instances
+
+    expect(first!.find('.ylc-powered-brand').element.tagName).toBe('SPAN')
+    const firstSvg = first!.find('svg.ylc-powered-mark')
+    expect(firstSvg.exists()).toBe(true)
+    expect(firstSvg.attributes('width')).toBe('16')
+    const firstMaskId = firstSvg.find('mask').attributes('id')
+    expect(firstMaskId).toBeTruthy()
+    expect(first!.find('[data-ylc-auth-gate="true"]').exists()).toBe(true)
+    expect(first!.find('input[autocomplete="nickname"]').exists()).toBe(false)
+    await first!.find('[data-testid="yunle-login-btn"]').trigger('click')
+    expect(first!.emitted('login')).toHaveLength(1)
+
+    // Guest like & report remain usable without login
+    const likeBtn = first!.find('.ylc-item-actions button')
+    await likeBtn.trigger('click')
+    await flushPromises()
+    expect(toggleReaction).toHaveBeenCalledOnce()
+
+    // Second instance gets a distinct mask ID and renders anchor when poweredByHref is set
+    const brandLink = second!.find('a.ylc-powered-brand')
+    expect(brandLink.exists()).toBe(true)
+    expect(brandLink.attributes('href')).toBe('https://comments.yunle.fun/')
+    const secondMaskId = second!.find('svg.ylc-powered-mark mask').attributes('id')
+    expect(secondMaskId).not.toBe(firstMaskId)
+
+    // Signed-in state hides guest inputs and emits logout
+    expect(second!.find('[data-ylc-auth-gate="true"]').exists()).toBe(false)
+    expect(second!.find('input[autocomplete="nickname"]').exists()).toBe(false)
+    expect(second!.find('[data-testid="yunle-user-bar"]').text()).toContain('云游君')
+    await second!.find('[data-testid="yunle-logout-btn"]').trigger('click')
+    expect(second!.emitted('logout')).toHaveLength(1)
+  })
 })
