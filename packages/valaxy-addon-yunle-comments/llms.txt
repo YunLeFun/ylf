@@ -91,6 +91,7 @@ All 38 `classes` keys map to `data-ylc-part` attributes (note camelCase `classes
 - Keep `enable: !isBeianMode` for sites supporting ICP filing (`beian`) builds.
 - Only render server-sanitized `item.contentHtml` in `v-html`; never pass raw `contentMd` into `v-html`.
 - Use `valaxy-addon-yunle-comments/headless` or `YunleCommentsHeadless.vue` when zero library CSS is desired.
+- `YunleComments.vue` and `YunleCommentsHeadless.vue` auto-follow the Valaxy site locale (`useValaxyI18n().locale` → `useSiteConfig().lang` → `<html lang>`); pass `locale` or `messages` to override.
 
 ## Copy-Paste Recipes
 

@@ -1,5 +1,7 @@
 import type {
   CommentThreadClasses,
+  CommentThreadLocale,
+  CommentThreadMessages,
   CommentThreadPreset,
   CommentThreadTokens,
 } from '@yunlefun/comments-vue/headless'
@@ -74,12 +76,16 @@ export interface YunleCommentsAddonOptions {
   unstyled?: boolean
   /** Signal Valaxy integrations to prefer the zero-CSS headless entrypoint. */
   headless?: boolean
+  /** Optional explicit locale override (`zh-CN` / `en`). When omitted, components auto-follow Valaxy site locale. */
+  locale?: string
+  /** Optional message overrides merged on top of the resolved locale pack. */
+  messages?: Partial<CommentThreadMessages>
 }
 
 export interface ValaxyYunleCommentsAddon {
   name: typeof YUNLE_COMMENTS_ADDON_NAME
   enable: boolean
-  options: Required<Pick<YunleCommentsAddonOptions, 'baseUrl' | 'spaceKey' | 'enable' | 'readonly' | 'showPoweredBy' | 'pageSize' | 'preset' | 'tokens' | 'classes' | 'unstyled' | 'headless'>>
+  options: Required<Pick<YunleCommentsAddonOptions, 'baseUrl' | 'spaceKey' | 'enable' | 'readonly' | 'showPoweredBy' | 'pageSize' | 'preset' | 'tokens' | 'classes' | 'unstyled' | 'headless'>> & Pick<YunleCommentsAddonOptions, 'locale' | 'messages'>
 }
 
 /**
@@ -109,6 +115,8 @@ export function addonYunleComments(options: YunleCommentsAddonOptions): ValaxyYu
       classes: options.classes ? { ...options.classes } : {},
       unstyled,
       headless,
+      ...(options.locale ? { locale: options.locale } : {}),
+      ...(options.messages ? { messages: options.messages } : {}),
     },
   }
 }
@@ -120,6 +128,8 @@ export {
 }
 export type {
   CommentThreadClasses,
+  CommentThreadLocale,
+  CommentThreadMessages,
   CommentThreadPreset,
   CommentThreadTokens,
 }

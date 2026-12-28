@@ -1,10 +1,26 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import {
   addonYunleComments,
   YUNLE_COMMENTS_ADDON_NAME,
   YUNLE_COMMENTS_STYLE_CONTRACT,
 } from '../src/index.js'
+
+const mockValaxyState = {
+  locale: ref<string | undefined>('zh-CN'),
+  siteLang: ref<string | undefined>('zh-CN'),
+  i18nThrows: false,
+}
+
+vi.mock('valaxy', () => ({
+  useValaxyI18n: () => {
+    if (mockValaxyState.i18nThrows)
+      throw new Error('no i18n context')
+    return { locale: mockValaxyState.locale }
+  },
+  useSiteConfig: () => ({ value: { lang: mockValaxyState.siteLang.value } }),
+}))
 
 describe('valaxy-addon-yunle-comments', () => {
   it('uses an unscoped valaxy-addon-* package name for Valaxy 1.7 getAddonRoot', () => {
@@ -82,5 +98,34 @@ describe('valaxy-addon-yunle-comments', () => {
       expect(content, `llms.txt missing part: ${part}`).toContain(part)
     for (const slot of YUNLE_COMMENTS_STYLE_CONTRACT.slots)
       expect(content, `llms.txt missing slot: #${slot}`).toContain(`#${slot}`)
+  })
+
+  it('auto-follows Valaxy site locale with explicit override and fallback', async () => {
+    const { useValaxyCommentLocale } = await import('../client/locale.js')
+
+    mockValaxyState.i18nThrows = false
+    mockValaxyState.locale.value = 'zh-CN'
+    mockValaxyState.siteLang.value = 'zh-CN'
+
+    const explicit = ref<string | undefined>(undefined)
+    const resolved = useValaxyCommentLocale(explicit)
+    expect(resolved.value).toBe('zh-CN')
+
+    mockValaxyState.locale.value = 'en'
+    expect(resolved.value).toBe('en')
+
+    explicit.value = 'zh-CN'
+    expect(resolved.value).toBe('zh-CN')
+
+    explicit.value = undefined
+    mockValaxyState.i18nThrows = true
+    mockValaxyState.siteLang.value = 'en'
+    const fallbackResolved = useValaxyCommentLocale()
+    expect(fallbackResolved.value).toBe('en')
+
+    const withLocale = addonYunleComments({ spaceKey: 'blog:yunyoujun', locale: 'en' })
+    expect(withLocale.options.locale).toBe('en')
+    const defaultOpts = addonYunleComments({ spaceKey: 'blog:yunyoujun' })
+    expect('locale' in defaultOpts.options).toBe(false)
   })
 })
