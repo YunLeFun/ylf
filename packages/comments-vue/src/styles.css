@@ -1,24 +1,40 @@
 .ylc-root {
   --ylc-brand: var(--ylf-c-primary, #0078e7);
+  --ylc-brand-fg: #ffffff;
   --ylc-text: var(--ylf-c-text, #1f2937);
   --ylc-text-muted: var(--ylf-c-text-muted, #6b7280);
   --ylc-bg: var(--ylf-c-bg, #ffffff);
   --ylc-bg-soft: var(--ylf-c-bg-soft, #f8fafc);
+  --ylc-bg-input: var(--ylc-bg);
   --ylc-border: var(--ylf-c-border, rgb(128 128 128 / 0.22));
+  --ylc-border-focus: var(--ylc-brand);
   --ylc-danger: #dc2626;
   --ylc-success: #16a34a;
   --ylc-warning: #d97706;
   --ylc-radius: 0.75rem;
   --ylc-radius-sm: 0.5rem;
+  --ylc-radius-pill: 999px;
+  --ylc-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 12px rgb(15 23 42 / 0.04);
+  --ylc-backdrop: blur(12px) saturate(140%);
+  --ylc-border-width: 1px;
+  --ylc-font-family: inherit;
+  --ylc-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ylc-font-size: 0.9375rem;
+  --ylc-line-height: 1.55;
+  --ylc-gap: 1rem;
+  --ylc-composer-padding: 0.875rem;
+  --ylc-avatar-size: 2.25rem;
+  --ylc-avatar-radius: 999px;
 
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--ylc-gap);
   width: 100%;
   box-sizing: border-box;
   color: var(--ylc-text);
-  font-size: 0.9375rem;
-  line-height: 1.55;
+  font-family: var(--ylc-font-family);
+  font-size: var(--ylc-font-size);
+  line-height: var(--ylc-line-height);
 }
 
 .ylc-root *,
@@ -32,7 +48,9 @@ html.dark .ylc-root {
   --ylc-text-muted: var(--ylf-c-text-muted, #9ca3af);
   --ylc-bg: var(--ylf-c-bg, #111827);
   --ylc-bg-soft: var(--ylf-c-bg-soft, #1f2937);
+  --ylc-bg-input: var(--ylc-bg);
   --ylc-border: var(--ylf-c-border, rgb(255 255 255 / 0.14));
+  --ylc-shadow: 0 2px 6px rgb(0 0 0 / 0.28), 0 8px 20px rgb(0 0 0 / 0.18);
   --ylc-danger: #f87171;
   --ylc-success: #4ade80;
   --ylc-warning: #fbbf24;
@@ -44,7 +62,9 @@ html.dark .ylc-root {
     --ylc-text-muted: var(--ylf-c-text-muted, #9ca3af);
     --ylc-bg: var(--ylf-c-bg, #111827);
     --ylc-bg-soft: var(--ylf-c-bg-soft, #1f2937);
+    --ylc-bg-input: var(--ylc-bg);
     --ylc-border: var(--ylf-c-border, rgb(255 255 255 / 0.14));
+    --ylc-shadow: 0 2px 6px rgb(0 0 0 / 0.28), 0 8px 20px rgb(0 0 0 / 0.18);
     --ylc-danger: #f87171;
     --ylc-success: #4ade80;
     --ylc-warning: #fbbf24;
@@ -73,7 +93,7 @@ html.dark .ylc-root {
   display: inline-flex;
   align-items: center;
   padding: 0.1rem 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--ylc-radius-pill);
   background: color-mix(in srgb, var(--ylc-brand) 12%, transparent);
   color: var(--ylc-brand);
   font-size: 0.75rem;
@@ -89,8 +109,8 @@ html.dark .ylc-root {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
-  padding: 0.875rem;
-  border: 1px solid var(--ylc-border);
+  padding: var(--ylc-composer-padding);
+  border: var(--ylc-border-width) solid var(--ylc-border);
   border-radius: var(--ylc-radius);
   background: color-mix(in srgb, var(--ylc-bg-soft) 72%, transparent);
 }
@@ -112,9 +132,9 @@ html.dark .ylc-root {
 .ylc-root .ylc-select {
   width: 100%;
   padding: 0.45rem 0.65rem;
-  border: 1px solid var(--ylc-border);
+  border: var(--ylc-border-width) solid var(--ylc-border);
   border-radius: var(--ylc-radius-sm);
-  background: var(--ylc-bg);
+  background: var(--ylc-bg-input);
   color: var(--ylc-text);
   font-family: inherit;
   font-size: 0.875rem;
@@ -124,9 +144,9 @@ html.dark .ylc-root {
 .ylc-root .ylc-input:focus,
 .ylc-root .ylc-textarea:focus,
 .ylc-root .ylc-select:focus {
-  outline: 2px solid color-mix(in srgb, var(--ylc-brand) 38%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--ylc-border-focus) 38%, transparent);
   outline-offset: 0;
-  border-color: var(--ylc-brand);
+  border-color: var(--ylc-border-focus);
 }
 
 .ylc-root .ylc-textarea {
@@ -165,10 +185,10 @@ html.dark .ylc-root {
   justify-content: center;
   gap: 0.3rem;
   padding: 0.42rem 0.95rem;
-  border: 1px solid transparent;
+  border: var(--ylc-border-width) solid transparent;
   border-radius: var(--ylc-radius-sm);
   background: var(--ylc-brand);
-  color: #ffffff;
+  color: var(--ylc-brand-fg);
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 500;
@@ -246,12 +266,12 @@ html.dark .ylc-root {
 .ylc-root .ylc-list {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--ylc-gap);
 }
 
 .ylc-item {
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--ylc-border);
+  padding-bottom: var(--ylc-gap);
+  border-bottom: var(--ylc-border-width) solid var(--ylc-border);
 }
 
 .ylc-item-main {
@@ -260,10 +280,10 @@ html.dark .ylc-root {
 }
 
 .ylc-avatar {
-  flex: 0 0 2.25rem;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 999px;
+  flex: 0 0 var(--ylc-avatar-size);
+  width: var(--ylc-avatar-size);
+  height: var(--ylc-avatar-size);
+  border-radius: var(--ylc-avatar-radius);
   object-fit: cover;
 }
 
@@ -340,12 +360,17 @@ html.dark .ylc-root {
   text-underline-offset: 2px;
 }
 
+.ylc-content code {
+  font-family: var(--ylc-font-mono);
+}
+
 .ylc-content pre {
   overflow-x: auto;
   margin: 0.45rem 0;
   padding: 0.65rem;
   border-radius: var(--ylc-radius-sm);
   background: color-mix(in srgb, var(--ylc-text) 6%, transparent);
+  font-family: var(--ylc-font-mono);
   font-size: 0.8125rem;
 }
 
@@ -393,13 +418,51 @@ html.dark .ylc-root {
   justify-content: center;
 }
 
+/* Built-in style presets (zero !important so user tokens/CSS always win) */
+.ylc-root[data-ylc-preset="minimal"] {
+  --ylc-radius: 0.375rem;
+  --ylc-radius-sm: 0.25rem;
+  --ylc-bg-soft: transparent;
+  --ylc-composer-padding: 0.75rem 0;
+}
+
+.ylc-root[data-ylc-preset="minimal"] .ylc-composer {
+  border-width: 0 0 var(--ylc-border-width) 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ylc-root[data-ylc-preset="card"] .ylc-composer {
+  background: var(--ylc-bg);
+  box-shadow: var(--ylc-shadow);
+}
+
+.ylc-root[data-ylc-preset="card"] .ylc-item {
+  padding: 1rem;
+  border: var(--ylc-border-width) solid var(--ylc-border);
+  border-radius: var(--ylc-radius);
+  background: var(--ylc-bg);
+  box-shadow: var(--ylc-shadow);
+}
+
+.ylc-root[data-ylc-preset="glass"] .ylc-composer,
+.ylc-root[data-ylc-preset="glass"] .ylc-item {
+  padding: 1rem;
+  border: var(--ylc-border-width) solid color-mix(in srgb, var(--ylc-border) 80%, transparent);
+  border-radius: var(--ylc-radius);
+  background: color-mix(in srgb, var(--ylc-bg) 68%, transparent);
+  backdrop-filter: var(--ylc-backdrop);
+  -webkit-backdrop-filter: var(--ylc-backdrop);
+  box-shadow: var(--ylc-shadow);
+}
+
 /* Admin moderation panel */
 .ylc-admin-toolbar {
   display: flex;
   flex-direction: column;
   gap: 0.625rem;
   padding: 0.875rem;
-  border: 1px solid var(--ylc-border);
+  border: var(--ylc-border-width) solid var(--ylc-border);
   border-radius: var(--ylc-radius);
   background: color-mix(in srgb, var(--ylc-bg-soft) 72%, transparent);
 }
@@ -423,8 +486,8 @@ html.dark .ylc-root {
   align-items: center;
   gap: 0.35rem;
   padding: 0.32rem 0.7rem;
-  border: 1px solid var(--ylc-border);
-  border-radius: 999px;
+  border: var(--ylc-border-width) solid var(--ylc-border);
+  border-radius: var(--ylc-radius-pill);
   background: var(--ylc-bg);
   color: var(--ylc-text-muted);
   font-family: inherit;
@@ -444,14 +507,14 @@ html.dark .ylc-root {
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.875rem;
-  border: 1px solid var(--ylc-border);
+  border: var(--ylc-border-width) solid var(--ylc-border);
   border-radius: var(--ylc-radius);
   background: var(--ylc-bg);
 }
 
 .ylc-admin-path {
   color: var(--ylc-text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--ylc-font-mono);
   font-size: 0.75rem;
   overflow-wrap: anywhere;
 }

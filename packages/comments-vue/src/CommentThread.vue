@@ -8,9 +8,11 @@ import type {
 import type {
   CommentThreadClasses,
   CommentThreadPart,
+  CommentThreadPreset,
   CommentThreadSlotContext,
+  CommentThreadTokens,
 } from './comment-thread-types'
-import { reactive, useSlots } from 'vue'
+import { computed, reactive, useSlots } from 'vue'
 import { useCommentThread } from './useCommentThread'
 
 const props = withDefaults(defineProps<{
@@ -23,6 +25,8 @@ const props = withDefaults(defineProps<{
   readonly?: boolean
   showPoweredBy?: boolean
   pageSize?: number
+  preset?: CommentThreadPreset
+  tokens?: CommentThreadTokens
   unstyled?: boolean
   classes?: CommentThreadClasses
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
@@ -31,6 +35,7 @@ const props = withDefaults(defineProps<{
   readonly: false,
   showPoweredBy: true,
   pageSize: 20,
+  preset: 'default',
   unstyled: false,
 })
 
@@ -52,6 +57,9 @@ defineSlots<{
 }>()
 
 const slots = useSlots()
+
+const isUnstyled = computed(() => props.unstyled || props.preset === 'unstyled')
+const resolvedPreset = computed<CommentThreadPreset>(() => (isUnstyled.value ? 'unstyled' : props.preset))
 
 const state = useCommentThread({
   client: () => props.client,
@@ -184,12 +192,12 @@ const DEFAULT_CLASSES: Record<CommentThreadPart, string> = {
 
 function partClass(part: CommentThreadPart, extraActive = false): string | undefined {
   const tokens: string[] = []
-  if (!props.unstyled && DEFAULT_CLASSES[part])
+  if (!isUnstyled.value && DEFAULT_CLASSES[part])
     tokens.push(DEFAULT_CLASSES[part])
   const custom = props.classes?.[part]
   if (custom)
     tokens.push(custom)
-  if (!props.unstyled && extraActive)
+  if (!isUnstyled.value && extraActive)
     tokens.push('ylc-is-active')
   return tokens.length > 0 ? tokens.join(' ') : undefined
 }
@@ -207,8 +215,11 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
   <section
     v-else
     :class="partClass('root')"
+    :style="tokens"
     data-ylc-part="root"
+    :data-ylc-preset="resolvedPreset"
     :data-comment-ready="!loading ? 'true' : 'false'"
+    :data-readonly="isReadonly ? 'true' : 'false'"
     :data-space-key="spaceKey"
   >
     <slot name="header" v-bind="slotCtx">
@@ -278,7 +289,16 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
     </slot>
 
     <ul v-else :class="partClass('list')" data-ylc-part="list">
-      <li v-for="item in comments" :key="item.id" :class="partClass('item')" data-ylc-part="item" :data-comment-id="item.id">
+      <li
+        v-for="item in comments"
+        :key="item.id"
+        :class="partClass('item')"
+        data-ylc-part="item"
+        :data-comment-id="item.id"
+        :data-pinned="item.isPinned ? 'true' : 'false'"
+        :data-deleted="item.status === 'deleted' ? 'true' : 'false'"
+        :data-has-replies="item.children.length > 0 ? 'true' : 'false'"
+      >
         <slot name="item" v-bind="{ ...slotCtx, item }">
           <div :class="partClass('itemMain')" data-ylc-part="item-main">
             <img
@@ -295,8 +315,8 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
             <div :class="partClass('body')" data-ylc-part="body">
               <div :class="partClass('itemMeta')" data-ylc-part="item-meta">
                 <span :class="partClass('author')" data-ylc-part="author">{{ item.authorDisplay }}</span>
-                <span v-if="item.badge" :class="partClass('badge')" data-ylc-part="badge">{{ item.badge }}</span>
-                <span v-if="item.isPinned" :class="partClass('badge')" data-ylc-part="badge">置顶</span>
+                <span v-if="item.badge" :class="partClass('badge')" data-ylc-part="badge" data-badge-kind="author">{{ item.badge }}</span>
+                <span v-if="item.isPinned" :class="partClass('badge')" data-ylc-part="badge" data-badge-kind="pinned">置顶</span>
                 <time :class="partClass('time')" data-ylc-part="time">{{ formatTime(item.createdAt) }}</time>
               </div>
               <div :class="partClass('content')" data-ylc-part="content" v-html="item.contentHtml" />
@@ -305,15 +325,16 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                   type="button"
                   :class="partClass('buttonGhost', hasLiked(item.id))"
                   data-ylc-part="button-ghost"
+                  data-action="like"
                   :data-active="hasLiked(item.id) ? 'true' : 'false'"
                   @click="toggleLike(item)"
                 >
                   👍 {{ item.likeCount }}
                 </button>
-                <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" @click="startReply(item)">
+                <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="reply" @click="startReply(item)">
                   回复
                 </button>
-                <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" @click="toggleReport(item.id)">
+                <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="report" @click="toggleReport(item.id)">
                   举报
                 </button>
               </div>
@@ -344,12 +365,13 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                         type="button"
                         :class="partClass('buttonGhost', hasLiked(child.id))"
                         data-ylc-part="button-ghost"
+                        data-action="like"
                         :data-active="hasLiked(child.id) ? 'true' : 'false'"
                         @click="toggleLike(child)"
                       >
                         👍 {{ child.likeCount }}
                       </button>
-                      <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" @click="startReply(child)">
+                      <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" data-action="reply" @click="startReply(child)">
                         回复
                       </button>
                     </div>

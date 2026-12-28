@@ -1,4 +1,7 @@
 export {
+  COMMENT_THREAD_PARTS,
+  COMMENT_THREAD_PRESETS,
+  COMMENT_THREAD_TOKENS,
   CommentThread,
   DEFAULT_REPORT_OPTIONS,
   useCommentThread,
@@ -7,7 +10,10 @@ export type {
   CommentThreadClasses,
   CommentThreadItem,
   CommentThreadPart,
+  CommentThreadPreset,
   CommentThreadSlotContext,
+  CommentThreadToken,
+  CommentThreadTokens,
   CreatedCommentResponse,
   CreateCommentPayload,
   ReportOption,

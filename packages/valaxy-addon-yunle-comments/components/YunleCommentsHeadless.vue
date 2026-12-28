@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { CommentThreadClasses } from '@yunlefun/comments-vue/headless'
+import type {
+  CommentThreadClasses,
+  CommentThreadPreset,
+  CommentThreadTokens,
+} from '@yunlefun/comments-vue/headless'
 import { CommentThread } from '@yunlefun/comments-vue/headless'
 import { computed } from 'vue'
 
@@ -12,6 +16,8 @@ const props = withDefaults(defineProps<{
   readonly?: boolean
   showPoweredBy?: boolean
   pageSize?: number
+  preset?: CommentThreadPreset
+  tokens?: CommentThreadTokens
   unstyled?: boolean
   classes?: CommentThreadClasses
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
@@ -20,10 +26,12 @@ const props = withDefaults(defineProps<{
   readonly: false,
   showPoweredBy: true,
   pageSize: 20,
+  preset: 'unstyled',
   unstyled: true,
 })
 
 const normalizedThreadKey = computed(() => props.threadKey || '/')
+const isUnstyled = computed(() => props.unstyled || props.preset === 'unstyled')
 </script>
 
 <template>
@@ -37,7 +45,9 @@ const normalizedThreadKey = computed(() => props.threadKey || '/')
       :readonly="readonly"
       :show-powered-by="showPoweredBy"
       :page-size="pageSize"
-      :unstyled="unstyled"
+      :preset="preset"
+      :tokens="tokens"
+      :unstyled="isUnstyled"
       :classes="classes"
       :get-access-token="getAccessToken"
     >

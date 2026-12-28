@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { CommentThreadClasses } from '@yunlefun/comments-vue'
+import type {
+  CommentThreadClasses,
+  CommentThreadPreset,
+  CommentThreadTokens,
+} from '@yunlefun/comments-vue'
 import { CommentThread } from '@yunlefun/comments-vue'
 import { computed } from 'vue'
 import '@yunlefun/comments-vue/style.css'
@@ -14,6 +18,8 @@ const props = withDefaults(defineProps<{
   readonly?: boolean
   showPoweredBy?: boolean
   pageSize?: number
+  preset?: CommentThreadPreset
+  tokens?: CommentThreadTokens
   unstyled?: boolean
   classes?: CommentThreadClasses
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
@@ -22,14 +28,16 @@ const props = withDefaults(defineProps<{
   readonly: false,
   showPoweredBy: true,
   pageSize: 20,
+  preset: 'default',
   unstyled: false,
 })
 
 const normalizedThreadKey = computed(() => props.threadKey || '/')
+const isUnstyled = computed(() => props.unstyled || props.preset === 'unstyled')
 </script>
 
 <template>
-  <div :class="unstyled ? undefined : 'ylc-valaxy-host'">
+  <div :class="isUnstyled ? undefined : 'ylc-valaxy-host'">
     <ClientOnly>
       <CommentThread
         :base-url="baseUrl"
@@ -40,7 +48,9 @@ const normalizedThreadKey = computed(() => props.threadKey || '/')
         :readonly="readonly"
         :show-powered-by="showPoweredBy"
         :page-size="pageSize"
-        :unstyled="unstyled"
+        :preset="preset"
+        :tokens="tokens"
+        :unstyled="isUnstyled"
         :classes="classes"
         :get-access-token="getAccessToken"
       >

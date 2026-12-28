@@ -25,16 +25,21 @@
       "types": "./dist/headless.d.mts",
       "import": "./dist/headless.mjs"
     },
+    "./client/options": "./client/options.ts",
     "./components/YunleComments.vue": "./components/YunleComments.vue",
     "./components/YunleCommentsHeadless.vue": "./components/YunleCommentsHeadless.vue",
-    "./style.css": "./style.css"
+    "./style.css": "./style.css",
+    "./llms.txt": "./llms.txt"
   },
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
   "files": [
     "dist",
+    "client",
     "components",
-    "style.css"
+    "style.css",
+    "llms.txt",
+    "README.md"
   ],
   "dependencies": {
     "@yunlefun/comments": "workspace:*",

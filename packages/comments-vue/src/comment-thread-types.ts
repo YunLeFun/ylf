@@ -1,53 +1,97 @@
 import type {
   CommentThreadItem,
-  CreatedCommentResponse,
   ReportReasonCode,
   ResolveThreadResponse,
-  YunleCommentsClient,
 } from '@yunlefun/comments'
 import type { ReportOption, UseCommentThreadReturn } from './useCommentThread'
 
-export type CommentThreadPart
-  = | 'root'
-    | 'header'
-    | 'title'
-    | 'count'
-    | 'powered'
-    | 'composer'
-    | 'metaRow'
-    | 'input'
-    | 'replyBanner'
-    | 'textarea'
-    | 'actions'
-    | 'hint'
-    | 'button'
-    | 'buttonGhost'
-    | 'buttonSecondary'
-    | 'buttonSmall'
-    | 'notice'
-    | 'noticeOk'
-    | 'noticeErr'
-    | 'empty'
-    | 'list'
-    | 'item'
-    | 'itemMain'
-    | 'avatar'
-    | 'avatarFallback'
-    | 'body'
-    | 'itemMeta'
-    | 'author'
-    | 'badge'
-    | 'time'
-    | 'content'
-    | 'itemActions'
-    | 'reportBox'
-    | 'select'
-    | 'children'
-    | 'child'
-    | 'replyTo'
-    | 'more'
+export const COMMENT_THREAD_PRESETS = [
+  'default',
+  'minimal',
+  'card',
+  'glass',
+  'unstyled',
+] as const
+
+export type CommentThreadPreset = (typeof COMMENT_THREAD_PRESETS)[number]
+
+export const COMMENT_THREAD_PARTS = [
+  'root',
+  'header',
+  'title',
+  'count',
+  'powered',
+  'composer',
+  'metaRow',
+  'input',
+  'replyBanner',
+  'textarea',
+  'actions',
+  'hint',
+  'button',
+  'buttonGhost',
+  'buttonSecondary',
+  'buttonSmall',
+  'notice',
+  'noticeOk',
+  'noticeErr',
+  'empty',
+  'list',
+  'item',
+  'itemMain',
+  'avatar',
+  'avatarFallback',
+  'body',
+  'itemMeta',
+  'author',
+  'badge',
+  'time',
+  'content',
+  'itemActions',
+  'reportBox',
+  'select',
+  'children',
+  'child',
+  'replyTo',
+  'more',
+] as const
+
+export type CommentThreadPart = (typeof COMMENT_THREAD_PARTS)[number]
 
 export type CommentThreadClasses = Partial<Record<CommentThreadPart, string>>
+
+export const COMMENT_THREAD_TOKENS = [
+  '--ylc-brand',
+  '--ylc-brand-fg',
+  '--ylc-text',
+  '--ylc-text-muted',
+  '--ylc-bg',
+  '--ylc-bg-soft',
+  '--ylc-bg-input',
+  '--ylc-border',
+  '--ylc-border-focus',
+  '--ylc-danger',
+  '--ylc-success',
+  '--ylc-warning',
+  '--ylc-radius',
+  '--ylc-radius-sm',
+  '--ylc-radius-pill',
+  '--ylc-shadow',
+  '--ylc-backdrop',
+  '--ylc-border-width',
+  '--ylc-font-family',
+  '--ylc-font-mono',
+  '--ylc-font-size',
+  '--ylc-line-height',
+  '--ylc-gap',
+  '--ylc-composer-padding',
+  '--ylc-avatar-size',
+  '--ylc-avatar-radius',
+] as const
+
+export type CommentThreadToken = (typeof COMMENT_THREAD_TOKENS)[number]
+
+export type CommentThreadTokens = Partial<Record<CommentThreadToken, string>>
 
 export interface CommentThreadSlotContext {
   loading: boolean

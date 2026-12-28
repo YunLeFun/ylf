@@ -295,4 +295,86 @@ describe('@yunlefun/comments-vue', () => {
     await flushPromises()
     expect(hostWrapper.find('.composable-host').text()).toBe('1')
   })
+
+  it('applies preset, inline tokens, state attributes, and preset="unstyled"', async () => {
+    const client = {
+      resolveThread: vi.fn(async () => ({
+        spaceKey: 'blog:yunyoujun',
+        canonicalKey: '/styled',
+        resolvedFromAlias: false,
+        readonlyMode: false,
+        thread: { id: 't3', canonicalKey: '/styled', title: 'Styled', status: 'open' as const, approvedCount: 1, viewCount: 2, reactionCounts: {} },
+        comments: [{
+          id: 'c20',
+          rootId: null,
+          parentId: null,
+          authorType: 'guest' as const,
+          authorDisplay: 'YunYouJun',
+          badge: '站长',
+          contentHtml: '<p>Pinned comment</p>',
+          status: 'approved' as const,
+          isPinned: true,
+          likeCount: 3,
+          createdAt: '2026-12-28T00:00:00.000Z',
+          children: [{
+            id: 'c21',
+            rootId: 'c20',
+            parentId: 'c20',
+            authorType: 'guest' as const,
+            authorDisplay: 'Visitor',
+            contentHtml: '<p>Reply</p>',
+            status: 'approved' as const,
+            isPinned: false,
+            likeCount: 0,
+            createdAt: '2026-12-28T00:01:00.000Z',
+            children: [],
+          }],
+        }],
+        nextCursor: null,
+        myReactions: { thread: [], comments: {} },
+      })),
+    } as unknown as YunleCommentsClient
+
+    const glassWrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/styled',
+        preset: 'glass',
+        tokens: {
+          '--ylc-brand': '#fb7299',
+          '--ylc-radius': '1rem',
+        },
+      },
+    })
+    await flushPromises()
+
+    const root = glassWrapper.find('[data-ylc-part="root"]')
+    expect(root.attributes('data-ylc-preset')).toBe('glass')
+    expect(root.attributes('data-readonly')).toBe('false')
+    expect(root.attributes('style')).toContain('--ylc-brand: #fb7299')
+    expect(root.attributes('style')).toContain('--ylc-radius: 1rem')
+
+    const item = glassWrapper.find('[data-ylc-part="item"]')
+    expect(item.attributes('data-pinned')).toBe('true')
+    expect(item.attributes('data-deleted')).toBe('false')
+    expect(item.attributes('data-has-replies')).toBe('true')
+    expect(item.find('[data-badge-kind="author"]').text()).toBe('站长')
+    expect(item.find('[data-badge-kind="pinned"]').text()).toBe('置顶')
+    expect(item.find('[data-action="like"]').exists()).toBe(true)
+    expect(item.find('[data-action="reply"]').exists()).toBe(true)
+    expect(item.find('[data-action="report"]').exists()).toBe(true)
+
+    const unstyledWrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/styled',
+        preset: 'unstyled',
+      },
+    })
+    await flushPromises()
+    expect(unstyledWrapper.find('[data-ylc-part="root"]').attributes('data-ylc-preset')).toBe('unstyled')
+    expect(unstyledWrapper.html()).not.toMatch(/class="[^"]*\bylc-/)
+  })
 })
