@@ -1,0 +1,4 @@
+<resources>
+    <public type="drawable" name="ylf_support_globe" />
+    <public type="drawable" name="ylf_support_open_in_new" />
+</resources>

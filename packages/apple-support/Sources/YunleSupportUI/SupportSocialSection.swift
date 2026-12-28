@@ -1,11 +1,35 @@
 import Foundation
 import SwiftUI
 
+/// Both native clients bundle this file. Clipboard content and social links never come from the network.
+struct SupportSocialItem: Identifiable, Decodable, Sendable {
+    let id: String
+    let title: String
+    let value: String?
+    let url: URL?
+
+    static let bundled: [Self] = {
+        struct Document: Decodable {
+            let schemaVersion: Int
+            let items: [SupportSocialItem]
+        }
+        guard let file = Bundle.module.url(forResource: "social", withExtension: "json"),
+              let data = try? Data(contentsOf: file),
+              let document = try? JSONDecoder().decode(Document.self, from: data),
+              document.schemaVersion == 1 else { return [] }
+        return document.items
+    }()
+
+    var icon: SupportMenuIcon {
+        if let brand = SupportBrand(rawValue: id) { return .brand(brand) }
+        return .system("globe")
+    }
+}
+
 /// Shared public social destinations; the host owns navigation and clipboard effects.
 public struct SupportSocialSection: View {
     private let openWebsite: (URL) -> Void
     private let copyOfficialAccount: (String) -> Void
-    private let officialAccount = "云乐坊工作室"
 
     public init(openWebsite: @escaping (URL) -> Void, copyOfficialAccount: @escaping (String) -> Void) {
         self.openWebsite = openWebsite
@@ -14,33 +38,31 @@ public struct SupportSocialSection: View {
 
     public var body: some View {
         Section("社交媒体") {
-            Button { copyOfficialAccount(officialAccount) } label: {
-                #if os(macOS)
-                SupportAboutLabel("微信公众号", subtitle: officialAccount, icon: .brand(.wechat), copiesValue: true)
-                #else
-                SupportMenuLabel("微信公众号", icon: .brand(.wechat), detail: .value(officialAccount))
-                #endif
+            ForEach(SupportSocialItem.bundled) { item in
+                if item.id == "wechat", let account = item.value {
+                    Button { copyOfficialAccount(account) } label: {
+                        #if os(macOS)
+                        SupportAboutLabel(item.title, subtitle: account, icon: item.icon, copiesValue: true)
+                        #else
+                        SupportMenuLabel(item.title, icon: item.icon, detail: .value(account))
+                        #endif
+                    }
+                    .socialRow()
+                    .accessibilityHint("复制公众号名称，在微信中搜索")
+                    .accessibilityIdentifier("support.wechat-official.copy")
+                } else if let url = item.url, url.scheme == "https" {
+                    Button { openWebsite(url) } label: {
+                        #if os(macOS)
+                        SupportAboutLabel(item.title, subtitle: item.value ?? url.host ?? url.absoluteString, icon: item.icon)
+                        #else
+                        SupportMenuLabel(item.title, icon: item.icon, detail: item.value.map(SupportMenuDetail.value), external: true)
+                        #endif
+                    }
+                    .socialRow()
+                    .accessibilityIdentifier("support.social." + item.id)
+                }
             }
-            .socialRow()
-            .accessibilityHint("复制公众号名称，在微信中搜索")
-            .accessibilityIdentifier("support.wechat-official.copy")
-            website("GitHub", value: "YunLeFun", icon: .brand(.github), url: "https://github.com/yunlefun", id: "github")
-            website("X", value: "@yunlefun", icon: .brand(.x), url: "https://x.com/yunlefun", id: "x")
-            website("哔哩哔哩", value: officialAccount, icon: .brand(.bilibili), url: "https://space.bilibili.com/yunlefun", id: "bilibili")
-            website("云乐坊官网", icon: .system("globe"), url: "https://www.yunle.fun", id: "website")
         }
-    }
-
-    private func website(_ title: String, value: String? = nil, icon: SupportMenuIcon, url: String, id: String) -> some View {
-        Button { openWebsite(URL(string: url)!) } label: {
-            #if os(macOS)
-            SupportAboutLabel(title, subtitle: value ?? URL(string: url)?.host ?? url, icon: icon)
-            #else
-            SupportMenuLabel(title, icon: icon, detail: value.map { .value($0) }, external: true)
-            #endif
-        }
-        .socialRow()
-        .accessibilityIdentifier("support.social." + id)
     }
 }
 

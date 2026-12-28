@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    { "id": "wechat", "title": "微信公众号", "value": "云乐坊工作室" },
+    { "id": "github", "title": "GitHub", "value": "YunLeFun", "url": "https://github.com/yunlefun" },
+    { "id": "x", "title": "X", "value": "@yunlefun", "url": "https://x.com/yunlefun" },
+    { "id": "bilibili", "title": "哔哩哔哩", "value": "云乐坊工作室", "url": "https://space.bilibili.com/yunlefun" },
+    { "id": "website", "title": "云乐坊官网", "url": "https://www.yunle.fun" }
+  ]
+}

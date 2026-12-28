@@ -37,6 +37,8 @@ iOS 主应用还可在服务端已登记异常上报、配置采样并完成隐�
 
 ## 推荐作品目录
 
+[Android Compose 组件](../android-support/README.md) 复用此目录、离线作品 PNG、品牌 SVG 和 `Resources/social.json`。社交链接及公众号随 SDK 发布，作品目录可独立远程刷新。
+
 在「关于」页使用 `SupportAppsSection(currentProductID:openWebsite:)`，按远程目录排序并排除当前应用。云乐坊传 `yunlefun`，云待办传 `todo`。
 
 - [接入与维护指南](https://docs.yunle.fun/sdk/support/recommendations)（[源文件](../../docs/guide/apple-recommendations.md)）包含 XcodeGen 配置、SwiftUI 示例、应用 ID、缓存和验收说明。
