@@ -4,6 +4,7 @@ import type {
   CommentThreadMessages,
   CommentThreadPreset,
   CommentThreadTokens,
+  CommentUserIdentity,
 } from '@yunlefun/comments-vue/headless'
 import { CommentThread } from '@yunlefun/comments-vue/headless'
 import { computed } from 'vue'
@@ -18,6 +19,7 @@ const props = withDefaults(defineProps<{
   pageUrl?: string
   readonly?: boolean
   showPoweredBy?: boolean
+  poweredByHref?: string
   pageSize?: number
   preset?: CommentThreadPreset
   tokens?: CommentThreadTokens
@@ -25,6 +27,8 @@ const props = withDefaults(defineProps<{
   classes?: CommentThreadClasses
   locale?: string
   messages?: Partial<CommentThreadMessages>
+  currentUser?: CommentUserIdentity | null
+  authLoading?: boolean
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
 }>(), {
   baseUrl: 'https://api.yunle.fun',
@@ -33,7 +37,13 @@ const props = withDefaults(defineProps<{
   pageSize: 20,
   preset: 'unstyled',
   unstyled: true,
+  authLoading: false,
 })
+
+const emit = defineEmits<{
+  login: []
+  logout: []
+}>()
 
 const addonRef = (() => {
   try {
@@ -60,6 +70,7 @@ const resolvedMessages = computed(() => props.messages ?? addonRef?.value?.optio
       :page-url="pageUrl"
       :readonly="readonly"
       :show-powered-by="showPoweredBy"
+      :powered-by-href="poweredByHref"
       :page-size="pageSize"
       :preset="preset"
       :tokens="tokens"
@@ -67,7 +78,11 @@ const resolvedMessages = computed(() => props.messages ?? addonRef?.value?.optio
       :classes="classes"
       :locale="resolvedLocale"
       :messages="resolvedMessages"
+      :current-user="currentUser"
+      :auth-loading="authLoading"
       :get-access-token="getAccessToken"
+      @login="emit('login')"
+      @logout="emit('logout')"
     >
       <template v-if="$slots.default" #default="ctx">
         <slot v-bind="ctx" />

@@ -6,6 +6,8 @@ export type ReportReasonCode = 'spam' | 'harassment' | 'illegal' | 'nsfw' | 'oth
 
 export type ReportStatus = 'open' | 'resolved' | 'dismissed'
 
+export type AuthPolicy = 'guest_or_user' | 'user_only' | 'read_only'
+
 export interface ReplyToSnapshot {
   commentId: string
   authorDisplay: string
@@ -57,6 +59,7 @@ export interface ResolveThreadResponse {
   spaceKey: string
   canonicalKey: string
   resolvedFromAlias: boolean
+  authPolicy?: AuthPolicy
   readonlyMode: boolean
   thread: ResolvedThreadInfo | null
   comments: CommentThreadItem[]
