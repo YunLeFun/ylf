@@ -13,7 +13,7 @@ import type {
   CommentThreadTokens,
 } from './comment-thread-types'
 import type { CommentThreadMessages } from './i18n'
-import type { CommentUserIdentity } from './useCommentThread'
+import type { CommentReplyTarget, CommentUserIdentity, UseCommentThreadOptions } from './useCommentThread'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, useSlots } from 'vue'
 import { useCommentThread } from './useCommentThread'
 
@@ -37,6 +37,9 @@ const props = withDefaults(defineProps<{
   currentUser?: CommentUserIdentity | null
   authLoading?: boolean
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
+  beforeSubmit?: UseCommentThreadOptions['beforeSubmit']
+  onResolveUnauthorized?: UseCommentThreadOptions['onResolveUnauthorized']
+  onSubmitUnauthorized?: UseCommentThreadOptions['onSubmitUnauthorized']
 }>(), {
   baseUrl: 'https://api.yunle.fun',
   readonly: false,
@@ -53,6 +56,7 @@ const emit = defineEmits<{
   error: [error: unknown]
   login: []
   logout: []
+  authRequired: []
 }>()
 
 defineSlots<{
@@ -84,10 +88,13 @@ const state = useCommentThread({
   authLoading: () => props.authLoading,
   locale: () => props.locale,
   messages: () => props.messages,
-  getAccessToken: () => props.getAccessToken?.(),
+  getAccessToken: props.getAccessToken,
+  beforeSubmit: props.beforeSubmit,
+  onResolveUnauthorized: props.onResolveUnauthorized,
+  onSubmitUnauthorized: props.onSubmitUnauthorized,
   onLoaded: payload => emit('loaded', payload),
   onSubmitted: payload => emit('submitted', payload),
-  onAuthRequired: () => emit('login'),
+  onAuthRequired: () => emit('authRequired'),
   onError: error => emit('error', error),
 })
 
@@ -128,6 +135,7 @@ const {
 const mdTipId = useId()
 const markBubbleId = useId()
 const markMaskId = useId()
+const rootRef = ref<HTMLElement | null>(null)
 const mdTipRef = ref<HTMLElement | null>(null)
 const mdTipOpen = ref(false)
 const mdTipPinned = ref(false)
@@ -163,6 +171,12 @@ async function handleToggleLike(item: CommentThreadItem) {
   await toggleLike(item)
   if (!wasLiked && hasLiked(item.id))
     triggerLikePop(item.id)
+}
+
+function handleStartReply(item: CommentThreadItem) {
+  startReply(item)
+  if (!isReadonly.value && requiresLogin.value)
+    rootRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
 }
 
 function hasValidAvatar(url: string | null | undefined): url is string {
@@ -335,12 +349,26 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
   const combined = [base, mod].filter(Boolean).join(' ')
   return combined || undefined
 }
+
+defineExpose({
+  contentMd,
+  replyTo,
+  authRequiredByServer: state.authRequiredByServer,
+  errorMessage,
+  noticeMessage,
+  setContentMd: (value: string) => { contentMd.value = value },
+  setReplyTo: (value: CommentReplyTarget | null) => { replyTo.value = value },
+  setAuthRequired: (value: boolean) => { state.authRequiredByServer.value = value },
+  setErrorMessage: (value: string) => { errorMessage.value = value },
+  refresh: state.refresh,
+})
 </script>
 
 <template>
   <slot v-if="slots.default" v-bind="slotCtx" />
   <section
     v-else
+    ref="rootRef"
     :class="partClass('root')"
     :style="tokens"
     data-ylc-part="root"
@@ -398,6 +426,16 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
         data-ylc-part="composer"
         data-ylc-auth-gate="true"
       >
+        <div
+          v-if="replyTo"
+          :class="[partClass('replyBanner'), isUnstyled ? undefined : 'ylc-reply-banner--gate'].filter(Boolean).join(' ') || undefined"
+          data-ylc-part="reply-banner"
+        >
+          <span>{{ messages.replyingToPrefix }} <strong>@{{ replyTo.authorDisplay }}</strong><template v-if="messages.replyingToSuffix"> {{ messages.replyingToSuffix }}</template></span>
+          <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" @click="cancelReply">
+            {{ messages.cancel }}
+          </button>
+        </div>
         <div :class="isUnstyled ? undefined : 'ylc-auth-gate'">
           <p :class="isUnstyled ? undefined : 'ylc-auth-gate-text'">
             {{ messages.loginRequiredPrompt }}
@@ -605,7 +643,7 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                   :class="[partClass('buttonGhost'), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
                   data-ylc-part="button-ghost"
                   data-action="reply"
-                  @click="startReply(item)"
+                  @click="handleStartReply(item)"
                 >
                   <svg
                     :class="isUnstyled ? undefined : 'ylc-action-icon'"
@@ -724,7 +762,7 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                             :class="[partClass('buttonGhost'), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
                             data-ylc-part="button-ghost"
                             data-action="reply"
-                            @click="startReply(child)"
+                            @click="handleStartReply(child)"
                           >
                             <svg
                               :class="isUnstyled ? undefined : 'ylc-action-icon'"

@@ -24,6 +24,11 @@ export type {
 } from './i18n'
 export { DEFAULT_REPORT_OPTIONS, useCommentThread } from './useCommentThread'
 export type {
+  CommentBeforeSubmitContext,
+  CommentBeforeSubmitResult,
+  CommentReplyTarget,
+  CommentSubmitUnauthorizedContext,
+  CommentSubmitUnauthorizedResult,
   CommentUserIdentity,
   ReportOption,
   UseCommentThreadOptions,

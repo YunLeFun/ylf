@@ -16,9 +16,40 @@ export interface ReportOption {
   label: string
 }
 
+export interface CommentReplyTarget {
+  id: string
+  authorDisplay: string
+}
+
 export interface CommentUserIdentity {
+  id?: string
   displayName: string
   avatarUrl?: string | null
+}
+
+export interface CommentBeforeSubmitContext {
+  threadKey: string
+  contentMd: string
+  replyTo: CommentReplyTarget | null
+  currentUser: CommentUserIdentity | null
+}
+
+export type CommentBeforeSubmitResult
+  = | { ok: true, accessToken?: string | null }
+    | { ok: false, errorMessage?: string, requireAuth?: boolean }
+
+export interface CommentSubmitUnauthorizedContext {
+  threadKey: string
+  contentMd: string
+  replyTo: CommentReplyTarget | null
+  currentUser: CommentUserIdentity | null
+  accessToken: string | null
+}
+
+export interface CommentSubmitUnauthorizedResult {
+  handled?: boolean
+  errorMessage?: string
+  requireAuth?: boolean
 }
 
 export interface UseCommentThreadOptions {
@@ -33,6 +64,9 @@ export interface UseCommentThreadOptions {
   currentUser?: MaybeRefOrGetter<CommentUserIdentity | null | undefined>
   authLoading?: MaybeRefOrGetter<boolean | undefined>
   getAccessToken?: () => string | null | undefined | Promise<string | null | undefined>
+  beforeSubmit?: (ctx: CommentBeforeSubmitContext) => CommentBeforeSubmitResult | Promise<CommentBeforeSubmitResult>
+  onResolveUnauthorized?: (usedToken: string) => void | Promise<void>
+  onSubmitUnauthorized?: (ctx: CommentSubmitUnauthorizedContext) => void | CommentSubmitUnauthorizedResult | Promise<void | CommentSubmitUnauthorizedResult>
   locale?: MaybeRefOrGetter<string | undefined>
   messages?: MaybeRefOrGetter<Partial<CommentThreadMessages> | undefined>
   autoLoad?: boolean
@@ -50,6 +84,7 @@ export interface UseCommentThreadReturn {
   errorMessage: Ref<string>
   noticeMessage: Ref<string>
   authPolicy: Ref<AuthPolicy>
+  authRequiredByServer: Ref<boolean>
   currentUser: ComputedRef<CommentUserIdentity | null>
   requiresLogin: ComputedRef<boolean>
   serverReadonly: Ref<boolean>
@@ -63,7 +98,7 @@ export interface UseCommentThreadReturn {
   email: Ref<string>
   website: Ref<string>
   contentMd: Ref<string>
-  replyTo: Ref<CommentThreadItem | null>
+  replyTo: Ref<CommentReplyTarget | null>
   reportingId: Ref<string | null>
   reportReason: Ref<ReportReasonCode>
   reportDetail: Ref<string>
@@ -154,6 +189,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
   const loadingMore = ref(false)
   const submitting = ref(false)
   const authPolicy = ref<AuthPolicy>('guest_or_user')
+  const authRequiredByServer = ref(false)
   const policyResolved = ref(false)
   const hasResolvedToken = ref(false)
   const serverReadonly = ref(false)
@@ -165,10 +201,12 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
 
   const currentUser = computed<CommentUserIdentity | null>(() => toValue(options.currentUser) ?? null)
   const requiresLogin = computed(() => {
-    if (authPolicy.value !== 'user_only')
-      return false
     const explicit = toValue(options.currentUser)
     if (explicit)
+      return false
+    if (authRequiredByServer.value)
+      return true
+    if (authPolicy.value !== 'user_only')
       return false
     if (explicit === null)
       return true
@@ -179,7 +217,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
   const email = ref('')
   const website = ref('')
   const contentMd = ref('')
-  const replyTo = ref<CommentThreadItem | null>(null)
+  const replyTo = ref<CommentReplyTarget | null>(null)
   const reportingId = ref<string | null>(null)
   const reportReason = ref<ReportReasonCode>('spam')
   const reportDetail = ref('')
@@ -228,7 +266,14 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     }).format(date)
   }
 
+  let fetchSeq = 0
+
   async function fetchThread(append = false) {
+    const seq = ++fetchSeq
+    const targetSpaceKey = toValue(options.spaceKey)
+    const targetThreadKey = toValue(options.threadKey)
+    const cursor = append ? nextCursor.value : null
+    const limit = toValue(options.pageSize) ?? 20
     if (append)
       loadingMore.value = true
     else
@@ -236,21 +281,47 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     errorState.value = null
 
     try {
+      let usedToken: string | null | undefined
       if (options.getAccessToken) {
-        const token = await options.getAccessToken()
-        hasResolvedToken.value = Boolean(token)
+        usedToken = (await options.getAccessToken()) ?? null
+        if (seq !== fetchSeq)
+          return
+        hasResolvedToken.value = Boolean(usedToken)
       }
       else {
         hasResolvedToken.value = false
       }
-      const res = await resolvedClient.value.resolveThread(
-        toValue(options.spaceKey),
-        toValue(options.threadKey),
-        {
-          cursor: append ? nextCursor.value : null,
-          limit: toValue(options.pageSize) ?? 20,
-        },
-      )
+      const resolveOpts: { cursor?: string | null, limit?: number, accessToken?: string | null } = {
+        cursor,
+        limit,
+        ...(usedToken !== undefined ? { accessToken: usedToken } : {}),
+      }
+      let res: ResolveThreadResponse
+      try {
+        res = await resolvedClient.value.resolveThread(
+          targetSpaceKey,
+          targetThreadKey,
+          resolveOpts,
+        )
+      }
+      catch (err) {
+        if (err instanceof YunleCommentsError && err.status === 401 && usedToken) {
+          await options.onResolveUnauthorized?.(usedToken)
+          if (seq !== fetchSeq)
+            return
+          hasResolvedToken.value = false
+          res = await resolvedClient.value.resolveThread(
+            targetSpaceKey,
+            targetThreadKey,
+            { cursor, limit, accessToken: null },
+          )
+        }
+        else {
+          throw err
+        }
+      }
+      if (seq !== fetchSeq)
+        return
       authPolicy.value = res.authPolicy ?? (res.readonlyMode ? 'read_only' : 'guest_or_user')
       policyResolved.value = true
       serverReadonly.value = res.readonlyMode
@@ -267,6 +338,8 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       options.onLoaded?.(res)
     }
     catch (err) {
+      if (seq !== fetchSeq)
+        return
       errorState.value = {
         kind: 'load',
         detail: err instanceof YunleCommentsError ? err.message : undefined,
@@ -274,8 +347,10 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       options.onError?.(err)
     }
     finally {
-      loading.value = false
-      loadingMore.value = false
+      if (seq === fetchSeq) {
+        loading.value = false
+        loadingMore.value = false
+      }
     }
   }
 
@@ -303,21 +378,49 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     submitting.value = true
     errorState.value = null
     noticeState.value = null
-    if (!currentUser.value)
-      saveProfile()
+
+    const targetSpaceKey = toValue(options.spaceKey)
+    const targetThreadKey = toValue(options.threadKey)
+    const targetReplyTo = replyTo.value ? { ...replyTo.value } : null
+    let overrideToken: string | null | undefined
 
     try {
+      if (options.beforeSubmit) {
+        const pre = await options.beforeSubmit({
+          threadKey: targetThreadKey,
+          contentMd: text,
+          replyTo: targetReplyTo,
+          currentUser: currentUser.value,
+        })
+        if (!pre.ok) {
+          if (pre.requireAuth) {
+            authRequiredByServer.value = true
+            errorState.value = pre.errorMessage ? { custom: pre.errorMessage } : { kind: 'auth' }
+          }
+          else {
+            errorState.value = pre.errorMessage ? { custom: pre.errorMessage } : { kind: 'submit' }
+          }
+          return
+        }
+        overrideToken = pre.accessToken
+      }
+      if (!currentUser.value)
+        saveProfile()
+
       const pageUrl = toValue(options.pageUrl) ?? (typeof window !== 'undefined' ? window.location.href : undefined)
-      const res = await resolvedClient.value.createComment(toValue(options.spaceKey), {
-        threadKey: toValue(options.threadKey),
+      const payload = {
+        threadKey: targetThreadKey,
         title: toValue(options.title),
         pageUrl,
-        parentId: replyTo.value?.id ?? null,
+        parentId: targetReplyTo?.id ?? null,
         nick: currentUser.value ? undefined : (nick.value.trim() || undefined),
         email: currentUser.value ? undefined : (email.value.trim() || undefined),
         website: currentUser.value ? undefined : (website.value.trim() || undefined),
         contentMd: text,
-      })
+      }
+      const res = overrideToken !== undefined
+        ? await resolvedClient.value.createComment(targetSpaceKey, payload, { accessToken: overrideToken })
+        : await resolvedClient.value.createComment(targetSpaceKey, payload)
       contentMd.value = ''
       replyTo.value = null
       options.onSubmitted?.(res)
@@ -331,8 +434,24 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     }
     catch (err) {
       if (err instanceof YunleCommentsError && (err.status === 401 || err.code === 'AUTH_REQUIRED')) {
-        errorState.value = { kind: 'auth' }
-        options.onAuthRequired?.()
+        const res = await options.onSubmitUnauthorized?.({
+          threadKey: targetThreadKey,
+          contentMd: text,
+          replyTo: targetReplyTo,
+          currentUser: currentUser.value,
+          accessToken: overrideToken ?? null,
+        })
+        if (res?.handled) {
+          authRequiredByServer.value = Boolean(res.requireAuth)
+          errorState.value = res.errorMessage
+            ? { custom: res.errorMessage }
+            : (res.requireAuth ? { kind: 'auth' } : null)
+        }
+        else {
+          authRequiredByServer.value = true
+          errorState.value = { kind: 'auth' }
+          options.onAuthRequired?.()
+        }
       }
       else {
         errorState.value = {
@@ -378,12 +497,14 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
   function startReply(item: CommentThreadItem) {
     if (isReadonly.value)
       return
+    replyTo.value = {
+      id: item.id,
+      authorDisplay: item.authorDisplay,
+    }
     if (requiresLogin.value) {
-      if (!toValue(options.authLoading))
-        options.onAuthRequired?.()
+      errorState.value = { kind: 'auth' }
       return
     }
-    replyTo.value = item
     noticeState.value = null
   }
 
@@ -429,11 +550,17 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     watch(() => [toValue(options.spaceKey), toValue(options.threadKey)], () => {
       replyTo.value = null
       reportingId.value = null
+      authRequiredByServer.value = false
       void fetchThread(false)
     })
 
-    watch(() => currentUser.value?.displayName ?? null, (next, prev) => {
+    watch(() => {
+      const u = currentUser.value
+      return u ? `${u.id ?? ''}\0${u.displayName}\0${u.avatarUrl ?? ''}` : null
+    }, (next, prev) => {
       if (next !== prev) {
+        if (currentUser.value)
+          authRequiredByServer.value = false
         hasResolvedToken.value = false
         likedIds.value = new Set()
         void fetchThread(false)
@@ -448,6 +575,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     errorMessage,
     noticeMessage,
     authPolicy,
+    authRequiredByServer,
     currentUser,
     requiresLogin,
     serverReadonly,

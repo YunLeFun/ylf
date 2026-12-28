@@ -1,6 +1,7 @@
 import type { CommentProvider, YunleCommentsClient } from '@yunlefun/comments'
 import type { CommentThreadSlotContext } from '../src/comment-thread-types'
 import { flushPromises, mount } from '@vue/test-utils'
+import { YunleCommentsError } from '@yunlefun/comments'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import CommentModerationPanel from '../src/CommentModerationPanel.vue'
@@ -602,5 +603,243 @@ describe('@yunlefun/comments-vue', () => {
     expect(second!.find('[data-testid="yunle-user-bar"]').text()).toContain('云游君')
     await second!.find('[data-testid="yunle-logout-btn"]').trigger('click')
     expect(second!.emitted('logout')).toHaveLength(1)
+  })
+
+  it('preserves reply target inside user_only auth gate without emitting login and supports cancel', async () => {
+    const client = {
+      resolveThread: vi.fn(async () => ({
+        spaceKey: 'blog:yunyoujun',
+        canonicalKey: '/reply-gate',
+        resolvedFromAlias: false,
+        authPolicy: 'user_only',
+        readonlyMode: false,
+        thread: { id: 't1', canonicalKey: '/reply-gate', title: 'Test', status: 'open', approvedCount: 1, viewCount: 1, reactionCounts: {} },
+        comments: [{
+          id: 'c1',
+          rootId: null,
+          parentId: null,
+          authorType: 'yunlefun_user',
+          authorDisplay: 'Alice',
+          contentHtml: '<p>Hello</p>',
+          status: 'approved',
+          isPinned: false,
+          likeCount: 0,
+          createdAt: '2026-12-28T00:00:00.000Z',
+          children: [],
+        }],
+        nextCursor: null,
+        myReactions: { thread: [], comments: {} },
+      })),
+    } as unknown as YunleCommentsClient
+
+    const wrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/reply-gate',
+        currentUser: null,
+      },
+    })
+    await flushPromises()
+
+    await wrapper.find('button[data-action="reply"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('login')).toBeUndefined()
+    const banner = wrapper.find('[data-ylc-auth-gate="true"] .ylc-reply-banner')
+    expect(banner.exists()).toBe(true)
+    expect(banner.text()).toContain('@Alice')
+
+    await banner.find('button').trigger('click')
+    expect(wrapper.find('[data-ylc-auth-gate="true"] .ylc-reply-banner').exists()).toBe(false)
+  })
+
+  it('reveals auth gate on server 401 AUTH_REQUIRED, preserves draft and reply, and emits authRequired', async () => {
+    const client = {
+      resolveThread: vi.fn(async () => ({
+        spaceKey: 'blog:yunyoujun',
+        canonicalKey: '/server-401',
+        resolvedFromAlias: false,
+        authPolicy: 'guest_or_user',
+        readonlyMode: false,
+        thread: { id: 't1', canonicalKey: '/server-401', title: 'Test', status: 'open', approvedCount: 1, viewCount: 1, reactionCounts: {} },
+        comments: [{
+          id: 'c1',
+          rootId: null,
+          parentId: null,
+          authorType: 'guest',
+          authorDisplay: '历史读者',
+          contentHtml: '<p>Old comment</p>',
+          status: 'approved',
+          isPinned: false,
+          likeCount: 0,
+          createdAt: '2026-12-28T00:00:00.000Z',
+          children: [],
+        }],
+        nextCursor: null,
+        myReactions: { thread: [], comments: {} },
+      })),
+      createComment: vi.fn(async () => {
+        throw new YunleCommentsError('AUTH_REQUIRED', 401, 'AUTH_REQUIRED')
+      }),
+    } as unknown as YunleCommentsClient
+
+    const wrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/server-401',
+      },
+    })
+    await flushPromises()
+
+    await wrapper.find('button[data-action="reply"]').trigger('click')
+    await wrapper.find('textarea').setValue('Draft kept on 401')
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(wrapper.emitted('login')).toBeUndefined()
+    expect(wrapper.emitted('authRequired')).toHaveLength(1)
+    expect(wrapper.find('[data-ylc-auth-gate="true"]').exists()).toBe(true)
+    expect(wrapper.find('[data-ylc-auth-gate="true"] .ylc-reply-banner').text()).toContain('@历史读者')
+    expect((wrapper.vm as unknown as { contentMd: string }).contentMd).toBe('Draft kept on 401')
+  })
+
+  it('calls onResolveUnauthorized and retries resolveThread without token on 401', async () => {
+    const onResolveUnauthorized = vi.fn()
+    const resolveThread = vi.fn()
+      .mockRejectedValueOnce(new YunleCommentsError('UNAUTHORIZED', 401, 'UNAUTHORIZED'))
+      .mockResolvedValueOnce({
+        spaceKey: 'blog:yunyoujun',
+        canonicalKey: '/expired',
+        resolvedFromAlias: false,
+        authPolicy: 'user_only',
+        readonlyMode: false,
+        thread: { id: 't1', canonicalKey: '/expired', title: 'Test', status: 'open', approvedCount: 0, viewCount: 1, reactionCounts: {} },
+        comments: [],
+        nextCursor: null,
+        myReactions: { thread: [], comments: {} },
+      })
+    const client = { resolveThread } as unknown as YunleCommentsClient
+
+    const wrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/expired',
+        getAccessToken: () => 'expired-tok',
+        onResolveUnauthorized,
+      },
+    })
+    await flushPromises()
+
+    expect(onResolveUnauthorized).toHaveBeenCalledWith('expired-tok')
+    expect(resolveThread).toHaveBeenCalledTimes(2)
+    expect(resolveThread).toHaveBeenNthCalledWith(1, 'blog:yunyoujun', '/expired', { cursor: null, limit: 20, accessToken: 'expired-tok' })
+    expect(resolveThread).toHaveBeenNthCalledWith(2, 'blog:yunyoujun', '/expired', { cursor: null, limit: 20, accessToken: null })
+    expect(wrapper.find('[data-ylc-auth-gate="true"]').exists()).toBe(true)
+  })
+
+  it('supports beforeSubmit abort and accessToken override', async () => {
+    const createComment = vi.fn(async () => ({
+      comment: {
+        id: 'c2',
+        threadId: 't1',
+        canonicalKey: '/before-submit',
+        rootId: null,
+        parentId: null,
+        authorType: 'yunlefun_user' as const,
+        authorDisplay: 'Alice',
+        contentHtml: '<p>Hi</p>',
+        status: 'approved' as const,
+        isPinned: false,
+        likeCount: 0,
+        createdAt: '2026-12-28T00:01:00.000Z',
+      },
+    }))
+    const resolveThread = vi.fn(async () => ({
+      spaceKey: 'blog:yunyoujun',
+      canonicalKey: '/before-submit',
+      resolvedFromAlias: false,
+      authPolicy: 'guest_or_user',
+      readonlyMode: false,
+      thread: { id: 't1', canonicalKey: '/before-submit', title: 'Test', status: 'open', approvedCount: 0, viewCount: 1, reactionCounts: {} },
+      comments: [],
+      nextCursor: null,
+      myReactions: { thread: [], comments: {} },
+    }))
+    const client = { resolveThread, createComment } as unknown as YunleCommentsClient
+
+    const beforeSubmit = vi.fn()
+      .mockResolvedValueOnce({ ok: false, errorMessage: '登录状态已变更' })
+      .mockResolvedValueOnce({ ok: true, accessToken: 'fresh-tok' })
+
+    const wrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/before-submit',
+        beforeSubmit,
+      },
+    })
+    await flushPromises()
+
+    await wrapper.find('textarea').setValue('Hello')
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createComment).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-ylc-part="notice-err"]').text()).toBe('登录状态已变更')
+
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createComment).toHaveBeenCalledWith(
+      'blog:yunyoujun',
+      expect.objectContaining({ threadKey: '/before-submit', contentMd: 'Hello' }),
+      { accessToken: 'fresh-tok' },
+    )
+  })
+
+  it('exposes draft setters, error setter, and refresh via defineExpose', async () => {
+    const resolveThread = vi.fn(async () => ({
+      spaceKey: 'blog:yunyoujun',
+      canonicalKey: '/expose',
+      resolvedFromAlias: false,
+      authPolicy: 'guest_or_user',
+      readonlyMode: false,
+      thread: { id: 't1', canonicalKey: '/expose', title: 'Test', status: 'open', approvedCount: 0, viewCount: 1, reactionCounts: {} },
+      comments: [],
+      nextCursor: null,
+      myReactions: { thread: [], comments: {} },
+    }))
+    const client = { resolveThread } as unknown as YunleCommentsClient
+
+    const wrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/expose',
+      },
+    })
+    await flushPromises()
+
+    const vm = wrapper.vm as unknown as {
+      contentMd: string
+      replyTo: { id: string, authorDisplay: string } | null
+      setContentMd: (v: string) => void
+      setReplyTo: (v: { id: string, authorDisplay: string } | null) => void
+      setErrorMessage: (v: string) => void
+      refresh: () => Promise<void>
+    }
+    vm.setContentMd('Restored draft')
+    vm.setReplyTo({ id: 'c9', authorDisplay: 'Bob' })
+    await flushPromises()
+    expect(vm.contentMd).toBe('Restored draft')
+    expect(wrapper.find('.ylc-reply-banner').text()).toContain('@Bob')
+
+    vm.setErrorMessage('Custom error')
+    await flushPromises()
+    expect(wrapper.find('[data-ylc-part="notice-err"]').text()).toBe('Custom error')
+
+    await vm.refresh()
+    expect(resolveThread).toHaveBeenCalledTimes(2)
   })
 })

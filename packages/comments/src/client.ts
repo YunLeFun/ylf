@@ -54,12 +54,19 @@ export class YunleCommentsClient {
     this.fetchImpl = options.fetchImpl ?? fetch
   }
 
-  private async request<T>(path: string, init: RequestInit = {}, signal?: AbortSignal): Promise<T> {
+  private async request<T>(
+    path: string,
+    init: RequestInit = {},
+    signal?: AbortSignal,
+    accessTokenOverride?: string | null,
+  ): Promise<T> {
     const headers = new Headers(init.headers)
     if (init.body && !headers.has('Content-Type'))
       headers.set('Content-Type', 'application/json')
 
-    const token = await this.getAccessToken?.()
+    const token = accessTokenOverride !== undefined
+      ? accessTokenOverride
+      : await this.getAccessToken?.()
     if (token && !headers.has('Authorization'))
       headers.set('Authorization', `Bearer ${token}`)
 
@@ -105,7 +112,7 @@ export class YunleCommentsClient {
   resolveThread(
     spaceKey: string,
     key: string,
-    options: { cursor?: string | null, limit?: number } = {},
+    options: { cursor?: string | null, limit?: number, accessToken?: string | null } = {},
     signal?: AbortSignal,
   ): Promise<ResolveThreadResponse> {
     const params = new URLSearchParams({ key })
@@ -117,10 +124,15 @@ export class YunleCommentsClient {
       `/v1/comments/spaces/${encodeURIComponent(spaceKey)}/threads/resolve?${params.toString()}`,
       { method: 'GET' },
       signal,
+      options.accessToken,
     )
   }
 
-  createComment(spaceKey: string, payload: CreateCommentPayload): Promise<CreatedCommentResponse> {
+  createComment(
+    spaceKey: string,
+    payload: CreateCommentPayload,
+    options: { accessToken?: string | null } = {},
+  ): Promise<CreatedCommentResponse> {
     const { idempotencyKey, ...body } = payload
     return this.request<CreatedCommentResponse>(
       `/v1/comments/spaces/${encodeURIComponent(spaceKey)}/comments`,
@@ -129,6 +141,8 @@ export class YunleCommentsClient {
         headers: { 'Idempotency-Key': idempotencyKey ?? generateIdempotencyKey() },
         body: JSON.stringify(body),
       },
+      undefined,
+      options.accessToken,
     )
   }
 

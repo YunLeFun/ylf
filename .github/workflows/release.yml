@@ -33,6 +33,9 @@ on:
           - auth
           - sso
           - support-client
+          - comments
+          - comments-vue
+          - valaxy-addon-yunle-comments
 
 permissions:
   contents: read
@@ -113,8 +116,18 @@ jobs:
 
       # deploy 等包会把同仓的 cilicili 内联进产物（读取其 dist），需先构建这个共享内部库
       - name: Build shared lib (cilicili)
-        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir != 'packages/support-client' && steps.pkg.outputs.dir != 'packages/deploy-cnb' && steps.pkg.outputs.dir != 'packages/deploy-dokploy' && steps.pkg.outputs.dir != 'packages/deploy-apple'
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir != 'packages/support-client' && steps.pkg.outputs.dir != 'packages/deploy-cnb' && steps.pkg.outputs.dir != 'packages/deploy-dokploy' && steps.pkg.outputs.dir != 'packages/deploy-apple' && steps.pkg.outputs.dir != 'packages/comments' && steps.pkg.outputs.dir != 'packages/comments-vue' && steps.pkg.outputs.dir != 'packages/valaxy-addon-yunle-comments'
         run: pnpm --filter cilicili build
+
+      - name: Build workspace deps for comments-vue
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/comments-vue'
+        run: pnpm --filter @yunlefun/comments build
+
+      - name: Build workspace deps for valaxy-addon-yunle-comments
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/valaxy-addon-yunle-comments'
+        run: |
+          pnpm --filter @yunlefun/comments build
+          pnpm --filter @yunlefun/comments-vue build
 
       # ylf 等包直接发布 TS 源码、没有 build 脚本，这里按需跳过
       - name: Build
@@ -154,6 +167,24 @@ jobs:
         run: |
           pnpm --filter @yunlefun/support-client typecheck
           pnpm --filter @yunlefun/support-client test
+
+      - name: Validate comments
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/comments'
+        run: |
+          pnpm --filter @yunlefun/comments typecheck
+          pnpm --filter @yunlefun/comments test
+
+      - name: Validate comments-vue
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/comments-vue'
+        run: |
+          pnpm --filter @yunlefun/comments-vue typecheck
+          pnpm --filter @yunlefun/comments-vue test
+
+      - name: Validate valaxy-addon-yunle-comments
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/valaxy-addon-yunle-comments'
+        run: |
+          pnpm --filter valaxy-addon-yunle-comments typecheck
+          pnpm --filter valaxy-addon-yunle-comments test
 
       # 用 pnpm pack 打包：会把 workspace:* 协议转成真实版本号（npm 不认 workspace:）
       - name: Pack
