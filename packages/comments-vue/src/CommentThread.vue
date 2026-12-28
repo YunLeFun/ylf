@@ -289,7 +289,7 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
           <span :class="partClass('count')" data-ylc-part="count" data-testid="yunle-comment-count">{{ approvedCount }}</span>
         </h3>
         <span v-if="showPoweredBy" :class="partClass('powered')" data-ylc-part="powered">
-          {{ messages.poweredByPrefix }} <strong>{{ messages.poweredByName }}</strong><template v-if="messages.poweredBySuffix"> {{ messages.poweredBySuffix }}</template>
+          <span>{{ messages.poweredByPrefix }}</span>{{ ' ' }}<strong>{{ messages.poweredByName }}</strong><template v-if="messages.poweredBySuffix">{{ ' ' }}<span>{{ messages.poweredBySuffix }}</span></template>
         </span>
       </header>
     </slot>
@@ -419,7 +419,8 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                   :class="partClass('buttonGhost', hasLiked(item.id))"
                   data-ylc-part="button-ghost"
                   data-action="like"
-                  :aria-label="messages.likeAction"
+                  :aria-label="`${messages.likeAction} (${item.likeCount})`"
+                  :aria-pressed="hasLiked(item.id) ? 'true' : 'false'"
                   :data-active="hasLiked(item.id) ? 'true' : 'false'"
                   @click="toggleLike(item)"
                 >
@@ -460,7 +461,8 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
                         :class="partClass('buttonGhost', hasLiked(child.id))"
                         data-ylc-part="button-ghost"
                         data-action="like"
-                        :aria-label="messages.likeAction"
+                        :aria-label="`${messages.likeAction} (${child.likeCount})`"
+                        :aria-pressed="hasLiked(child.id) ? 'true' : 'false'"
                         :data-active="hasLiked(child.id) ? 'true' : 'false'"
                         @click="toggleLike(child)"
                       >

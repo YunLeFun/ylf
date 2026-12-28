@@ -2,9 +2,10 @@ import type { CommentProvider, YunleCommentsClient } from '@yunlefun/comments'
 import type { CommentThreadSlotContext } from '../src/comment-thread-types'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import CommentModerationPanel from '../src/CommentModerationPanel.vue'
 import CommentThread from '../src/CommentThread.vue'
+import { mergeCommentMessages } from '../src/i18n'
 import { useCommentThread } from '../src/useCommentThread'
 
 describe('@yunlefun/comments-vue', () => {
@@ -418,5 +419,52 @@ describe('@yunlefun/comments-vue', () => {
     expect(enWrapper.find('.ylc-empty').text()).toContain('No comments yet')
     await enWrapper.find('.ylc-md-tip-trigger').trigger('click')
     expect(enWrapper.find('.ylc-md-tip-popover').text()).toContain('Markdown syntax')
+  })
+
+  it('preserves array reportOptions, isolates message packs, and retranslates notices on locale change', async () => {
+    const enPack = mergeCommentMessages('en')
+    enPack.markdownTipItems.push({ syntax: '~~s~~', label: 'Strike' })
+    expect(mergeCommentMessages('en').markdownTipItems.some(i => i.syntax === '~~s~~')).toBe(false)
+
+    const locale = ref('zh-CN')
+    const client = {
+      resolveThread: vi.fn(async () => {
+        throw new Error('offline')
+      }),
+    } as unknown as YunleCommentsClient
+
+    let mappedLabels: string[] = []
+    let capturedError = ''
+    let capturedState!: ReturnType<typeof useCommentThread>
+    const Host = defineComponent({
+      setup() {
+        const state = useCommentThread({
+          client,
+          spaceKey: 'blog:yunyoujun',
+          threadKey: '/reactive-i18n',
+          locale,
+        })
+        capturedState = state
+        mappedLabels = state.reportOptions.map(o => o.label)
+        return () => {
+          capturedError = state.errorMessage.value
+          return h('div', state.errorMessage.value)
+        }
+      },
+    })
+    mount(Host)
+    await flushPromises()
+    expect(mappedLabels.length).toBe(5)
+    expect(capturedError).toContain('评论服务暂时不可用')
+
+    locale.value = 'en'
+    expect(capturedState.reportOptions[0]?.label).toBe('Spam')
+    await flushPromises()
+    expect(capturedError).toContain('Comment service is temporarily unavailable')
+
+    capturedState.errorMessage.value = ''
+    expect(capturedState.errorMessage.value).toBe('')
+    capturedState.noticeMessage.value = 'Custom notice'
+    expect(capturedState.noticeMessage.value).toBe('Custom notice')
   })
 })

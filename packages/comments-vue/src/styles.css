@@ -101,6 +101,9 @@ html.dark .ylc-root {
 }
 
 .ylc-powered {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
   color: var(--ylc-text-muted);
   font-size: 0.75rem;
 }
@@ -230,6 +233,15 @@ html.dark .ylc-root {
   color: var(--ylc-text);
   box-shadow: var(--ylc-shadow);
   font-size: 0.75rem;
+}
+
+.ylc-md-tip-popover::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 0.65rem;
 }
 
 .ylc-md-tip-title {

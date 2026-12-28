@@ -7,7 +7,7 @@ import type {
 import type { ComputedRef, MaybeRefOrGetter, Ref } from 'vue'
 import type { CommentThreadLocale, CommentThreadMessages } from './i18n'
 import { YunleCommentsClient, YunleCommentsError } from '@yunlefun/comments'
-import { computed, onMounted, ref, toValue, watch } from 'vue'
+import { computed, onMounted, reactive, ref, toValue, watch, watchEffect } from 'vue'
 import { mergeCommentMessages, resolveCommentLocale } from './i18n'
 
 export interface ReportOption {
@@ -55,7 +55,7 @@ export interface UseCommentThreadReturn {
   reportingId: Ref<string | null>
   reportReason: Ref<ReportReasonCode>
   reportDetail: Ref<string>
-  reportOptions: ComputedRef<ReportOption[]>
+  reportOptions: ReportOption[]
   locale: ComputedRef<CommentThreadLocale>
   messages: ComputedRef<CommentThreadMessages>
   fetchThread: (append?: boolean) => Promise<void>
@@ -85,9 +85,51 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
   const storageKey = options.storageKey ?? 'yunle-comments-guest-profile'
   const locale = computed(() => resolveCommentLocale(toValue(options.locale)))
   const messages = computed(() => mergeCommentMessages(locale.value, toValue(options.messages)))
-  const reportOptions = computed<ReportOption[]>(() =>
+  const reportOptions = reactive<ReportOption[]>(
     REPORT_REASON_ORDER.map(value => ({ value, label: messages.value.reportReasons[value] })),
   )
+  watchEffect(() => {
+    for (const option of reportOptions)
+      option.label = messages.value.reportReasons[option.value]
+  }, { flush: 'sync' })
+
+  type NoticeKey = 'submittedWaiting' | 'submittedSuccess' | 'reportSuccess'
+  type ErrorKind = 'load' | 'submit' | 'like' | 'report'
+  const noticeState = ref<NoticeKey | { custom: string } | null>(null)
+  const errorState = ref<{ kind: ErrorKind, detail?: string } | { custom: string } | null>(null)
+
+  const noticeMessage = computed<string>({
+    get: () => {
+      const state = noticeState.value
+      if (!state)
+        return ''
+      if (typeof state === 'object')
+        return state.custom
+      return messages.value[state]
+    },
+    set: (value: string) => {
+      noticeState.value = value ? { custom: value } : null
+    },
+  })
+  const errorMessage = computed<string>({
+    get: () => {
+      const state = errorState.value
+      if (!state)
+        return ''
+      if ('custom' in state)
+        return state.custom
+      if (state.kind === 'load')
+        return state.detail ? `${messages.value.loadErrorPrefix}${state.detail}` : messages.value.loadErrorFallback
+      if (state.kind === 'submit')
+        return state.detail ? `${messages.value.submitErrorPrefix}${state.detail}` : messages.value.submitErrorFallback
+      if (state.kind === 'like')
+        return state.detail ? `${messages.value.likeErrorPrefix}${state.detail}` : messages.value.likeErrorFallback
+      return state.detail ? `${messages.value.reportErrorPrefix}${state.detail}` : messages.value.reportErrorFallback
+    },
+    set: (value: string) => {
+      errorState.value = value ? { custom: value } : null
+    },
+  })
 
   const resolvedClient = computed(() => toValue(options.client) ?? new YunleCommentsClient({
     baseUrl: toValue(options.baseUrl) ?? 'https://api.yunle.fun',
@@ -97,8 +139,6 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
   const loading = ref(true)
   const loadingMore = ref(false)
   const submitting = ref(false)
-  const errorMessage = ref('')
-  const noticeMessage = ref('')
   const serverReadonly = ref(false)
   const thread = ref<ResolveThreadResponse['thread']>(null)
   const approvedCount = ref(0)
@@ -164,7 +204,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       loadingMore.value = true
     else
       loading.value = true
-    errorMessage.value = ''
+    errorState.value = null
 
     try {
       const res = await resolvedClient.value.resolveThread(
@@ -189,9 +229,10 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       options.onLoaded?.(res)
     }
     catch (err) {
-      errorMessage.value = err instanceof YunleCommentsError
-        ? `${messages.value.loadErrorPrefix}${err.message}`
-        : messages.value.loadErrorFallback
+      errorState.value = {
+        kind: 'load',
+        detail: err instanceof YunleCommentsError ? err.message : undefined,
+      }
       options.onError?.(err)
     }
     finally {
@@ -215,8 +256,8 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     if (!text || submitting.value || isReadonly.value)
       return
     submitting.value = true
-    errorMessage.value = ''
-    noticeMessage.value = ''
+    errorState.value = null
+    noticeState.value = null
     saveProfile()
 
     try {
@@ -235,17 +276,18 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       replyTo.value = null
       options.onSubmitted?.(res)
       if (res.comment.status === 'waiting') {
-        noticeMessage.value = messages.value.submittedWaiting
+        noticeState.value = 'submittedWaiting'
       }
       else {
-        noticeMessage.value = messages.value.submittedSuccess
+        noticeState.value = 'submittedSuccess'
         await fetchThread(false)
       }
     }
     catch (err) {
-      errorMessage.value = err instanceof YunleCommentsError
-        ? `${messages.value.submitErrorPrefix}${err.message}`
-        : messages.value.submitErrorFallback
+      errorState.value = {
+        kind: 'submit',
+        detail: err instanceof YunleCommentsError ? err.message : undefined,
+      }
       options.onError?.(err)
     }
     finally {
@@ -269,9 +311,10 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       likedIds.value = next
     }
     catch (err) {
-      errorMessage.value = err instanceof YunleCommentsError
-        ? `${messages.value.likeErrorPrefix}${err.message}`
-        : messages.value.likeErrorFallback
+      errorState.value = {
+        kind: 'like',
+        detail: err instanceof YunleCommentsError ? err.message : undefined,
+      }
       options.onError?.(err)
     }
   }
@@ -282,7 +325,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
 
   function startReply(item: CommentThreadItem) {
     replyTo.value = item
-    noticeMessage.value = ''
+    noticeState.value = null
   }
 
   function cancelReply() {
@@ -302,12 +345,13 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       })
       reportingId.value = null
       reportDetail.value = ''
-      noticeMessage.value = messages.value.reportSuccess
+      noticeState.value = 'reportSuccess'
     }
     catch (err) {
-      errorMessage.value = err instanceof YunleCommentsError
-        ? `${messages.value.reportErrorPrefix}${err.message}`
-        : messages.value.reportErrorFallback
+      errorState.value = {
+        kind: 'report',
+        detail: err instanceof YunleCommentsError ? err.message : undefined,
+      }
       options.onError?.(err)
     }
   }
