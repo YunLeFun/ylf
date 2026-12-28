@@ -1,0 +1,124 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "fun.yunle",
+    "module": "updater",
+    "version": "0.1.1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.2"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "updater-0.1.1.aar",
+          "url": "updater-0.1.1.aar",
+          "size": 85731,
+          "sha512": "5b03dab47694c998627b6edca17fae9345cff2c46f28929e9e380c85455ee566d65a6ea6900875e972e55f5445acf3f89a275bc248cfd04198e31d3230373e42",
+          "sha256": "2d1e293c2ff3d27e546712baa3fd40c0d844f4c12e323fbe5bb4d1d6e3983699",
+          "sha1": "be7205a01c25123243dc67ba420f394e44c64906",
+          "md5": "f760984ab51dfeef83797bd998f0678b"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "androidx.core",
+          "module": "core",
+          "version": {
+            "requires": "1.15.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.11.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "updater-0.1.1.aar",
+          "url": "updater-0.1.1.aar",
+          "size": 85731,
+          "sha512": "5b03dab47694c998627b6edca17fae9345cff2c46f28929e9e380c85455ee566d65a6ea6900875e972e55f5445acf3f89a275bc248cfd04198e31d3230373e42",
+          "sha256": "2d1e293c2ff3d27e546712baa3fd40c0d844f4c12e323fbe5bb4d1d6e3983699",
+          "sha1": "be7205a01c25123243dc67ba420f394e44c64906",
+          "md5": "f760984ab51dfeef83797bd998f0678b"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "updater-0.1.1-sources.jar",
+          "url": "updater-0.1.1-sources.jar",
+          "size": 13863,
+          "sha512": "c10e966e51bebe51cd3d62953e6c0818672bba9088248f4050184cc5682b59bdb6f35146dc9832c213000c353bf778790d85a0fd80f53d2d81c9d327ef48456f",
+          "sha256": "4acfa95f2e0ab013b6f474f71e273365d541492e3c5aadf727276b071dd46669",
+          "sha1": "71119df392473029057ccc3fcdf5c3f4bdeacc56",
+          "md5": "62f7797668c8963c9ced8c98b45de7e6"
+        }
+      ]
+    }
+  ]
+}
