@@ -517,17 +517,17 @@ defineExpose({
               aria-hidden="true"
             >
               <defs>
-                <path :id="markBubbleId" d="M6 33.8c0-6.6 4.6-11 10.6-11 2 0 3.5.5 4.9 1.3 2.1-3.1 5.6-4.9 9.6-4.9 7.1 0 12.1 5.2 12.1 12.4v2.8c0 5.9-4 10.2-10 10.2H20.6c-3.1 3.7-8 6.4-11.8 6.8-1.3.1-1.8-1-.8-2.3 1.3-1.7 2.2-3.7 2.4-6-2.9-2-4.4-5.3-4.4-9.3" />
+                <path :id="markBubbleId" d="M6 35.6c0-4.8 3.2-8.4 7.6-8.8 1.2-4 4.6-6.4 8.4-5.8 2.4-3.4 6.1-4.6 9.8-3.8 4.6 1 7.8 4.8 8.2 9.6 2.9 1.4 4.8 4.4 4.8 8 0 5.5-4.5 9.4-10.6 9.4H20.4c-2.2 3.2-5.9 5.6-8.8 6-1.4.2-2.1-.8-1.3-2.2 1-1.7 1.8-3.4 1.9-5.2-3.8-1.1-6.2-3.8-6.2-7.2Z" />
                 <mask :id="markMaskId">
                   <rect width="48" height="48" fill="#fff" />
-                  <use :href="`#${markBubbleId}`" fill="#000" stroke="#000" stroke-width="5.6" stroke-linejoin="round" transform="matrix(.85 0 0 .85 -3.4 -3.1)" />
+                  <use :href="`#${markBubbleId}`" fill="#000" stroke="#000" stroke-width="5.6" stroke-linejoin="round" transform="matrix(.8 0 0 .8 -2.62 .95)" />
                 </mask>
               </defs>
               <g fill="currentColor">
                 <g :mask="`url(#${markMaskId})`">
-                  <use :href="`#${markBubbleId}`" transform="matrix(-.64 0 0 .64 50.49 -5.82)" />
+                  <use :href="`#${markBubbleId}`" transform="matrix(-.648 0 0 .648 49.7 -2.73)" />
                 </g>
-                <use :href="`#${markBubbleId}`" transform="matrix(.85 0 0 .85 -3.4 -3.1)" />
+                <use :href="`#${markBubbleId}`" transform="matrix(.8 0 0 .8 -2.62 .95)" />
               </g>
             </svg>
             <strong>{{ messages.poweredByName }}</strong>
