@@ -14,8 +14,9 @@ import type {
 } from './comment-thread-types'
 import type { CommentThreadMessages } from './i18n'
 import type { CommentReplyTarget, CommentUserIdentity, UseCommentThreadOptions } from './useCommentThread'
-import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, useSlots } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, useSlots, watch } from 'vue'
 import InlineReplyComposer from './InlineReplyComposer.vue'
+import { useKeyboardAvoidance } from './keyboard-avoidance'
 import { useCommentThread } from './useCommentThread'
 
 const props = withDefaults(defineProps<{
@@ -29,6 +30,7 @@ const props = withDefaults(defineProps<{
   showPoweredBy?: boolean
   poweredByHref?: string
   pageSize?: number
+  scrollOffsetTop?: number
   preset?: CommentThreadPreset
   tokens?: CommentThreadTokens
   unstyled?: boolean
@@ -46,6 +48,7 @@ const props = withDefaults(defineProps<{
   readonly: false,
   showPoweredBy: true,
   pageSize: 20,
+  scrollOffsetTop: 72,
   preset: 'default',
   unstyled: false,
   authLoading: false,
@@ -139,6 +142,13 @@ const mdTipId = useId()
 const markBubbleId = useId()
 const markMaskId = useId()
 const rootRef = ref<HTMLElement | null>(null)
+const pendingFocusReplyId = ref<string | null>(null)
+const pendingRevealReplyId = ref<string | null>(null)
+const { spacerHeight, spacerTarget, reset: resetKeyboardAvoidance } = useKeyboardAvoidance({
+  rootRef,
+  scrollOffsetTop: () => props.scrollOffsetTop,
+})
+const replyOpenedInlineId = ref<string | null>(null)
 const mdTipRef = ref<HTMLElement | null>(null)
 const mdTipOpen = ref(false)
 const mdTipPinned = ref(false)
@@ -185,18 +195,72 @@ const hasMountedReplyTarget = computed(() => {
   )
 })
 
+const showTopReplyBanner = computed(() => Boolean(
+  replyTo.value
+  && !hasMountedReplyTarget.value
+  && replyOpenedInlineId.value !== replyTo.value.id,
+))
+
 function handleStartReply(item: CommentThreadItem) {
   if (isReadonly.value)
     return
   if (replyTo.value?.id === item.id) {
+    pendingFocusReplyId.value = null
+    pendingRevealReplyId.value = null
+    replyOpenedInlineId.value = null
+    resetKeyboardAvoidance()
     cancelReply()
     return
   }
+  replyOpenedInlineId.value = item.id
+  pendingRevealReplyId.value = item.id
+  pendingFocusReplyId.value = requiresLogin.value ? null : item.id
   startReply(item)
 }
 
+watch(
+  () => loading.value,
+  (nextLoading, prevLoading) => {
+    if (!nextLoading || prevLoading || !replyTo.value || !rootRef.value || typeof document === 'undefined')
+      return
+    const activeEl = document.activeElement
+    if (
+      activeEl instanceof HTMLElement
+      && rootRef.value.contains(activeEl)
+      && activeEl.closest('[data-ylc-inline-reply="true"]')
+      && (activeEl instanceof HTMLTextAreaElement || activeEl instanceof HTMLInputElement)
+    ) {
+      pendingFocusReplyId.value = replyTo.value.id
+    }
+  },
+  { flush: 'sync' },
+)
+
+watch(
+  () => [replyTo.value?.id, isReadonly.value, state.authRequiredByServer.value, props.spaceKey, props.threadKey] as const,
+  ([nextReplyId, nextReadonly, nextAuthRequired, nextSpace, nextThread], prev) => {
+    if (!nextReplyId || (replyOpenedInlineId.value && replyOpenedInlineId.value !== nextReplyId))
+      replyOpenedInlineId.value = null
+    if (pendingFocusReplyId.value && pendingFocusReplyId.value !== nextReplyId)
+      pendingFocusReplyId.value = null
+    if (pendingRevealReplyId.value && pendingRevealReplyId.value !== nextReplyId)
+      pendingRevealReplyId.value = null
+    if (!prev)
+      return
+    const [, prevReadonly, prevAuthRequired, prevSpace, prevThread] = prev
+    if (
+      (nextReadonly && !prevReadonly)
+      || (nextAuthRequired && !prevAuthRequired)
+      || nextSpace !== prevSpace
+      || nextThread !== prevThread
+    ) {
+      resetKeyboardAvoidance()
+    }
+  },
+)
+
 function handleTopSubmit() {
-  void submit({ asRoot: hasMountedReplyTarget.value })
+  void submit({ asRoot: !showTopReplyBanner.value })
 }
 
 function handleTopTextareaKeydown(event: KeyboardEvent) {
@@ -460,7 +524,7 @@ defineExpose({
         data-ylc-auth-gate="true"
       >
         <div
-          v-if="replyTo && !hasMountedReplyTarget"
+          v-if="replyTo && showTopReplyBanner"
           :class="[partClass('replyBanner'), isUnstyled ? undefined : 'ylc-reply-banner--gate'].filter(Boolean).join(' ') || undefined"
           data-ylc-part="reply-banner"
         >
@@ -526,7 +590,7 @@ defineExpose({
           <input v-model="website" type="url" :class="partClass('input')" data-ylc-part="input" :placeholder="messages.websitePlaceholder" maxlength="200" autocomplete="url">
         </div>
 
-        <div v-if="replyTo && !hasMountedReplyTarget" :class="partClass('replyBanner')" data-ylc-part="reply-banner">
+        <div v-if="replyTo && showTopReplyBanner" :class="partClass('replyBanner')" data-ylc-part="reply-banner">
           <span>{{ messages.replyingToPrefix }} <strong>@{{ replyTo.authorDisplay }}</strong><template v-if="messages.replyingToSuffix"> {{ messages.replyingToSuffix }}</template></span>
           <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" @click="cancelReply">
             {{ messages.cancel }}
@@ -579,7 +643,7 @@ defineExpose({
             </div>
           </div>
           <button type="submit" :class="partClass('button')" data-ylc-part="button" :disabled="submitting || !contentMd.trim()">
-            {{ submitting ? messages.submitting : (replyTo && !hasMountedReplyTarget ? messages.submitReply : messages.submit) }}
+            {{ submitting ? messages.submitting : (showTopReplyBanner ? messages.submitReply : messages.submit) }}
           </button>
         </div>
       </form>
@@ -749,6 +813,8 @@ defineExpose({
                 :website="website"
                 :messages="messages"
                 :error-message="errorMessage"
+                :auto-focus="pendingFocusReplyId === item.id"
+                :auto-reveal="pendingRevealReplyId === item.id"
                 :is-unstyled="isUnstyled"
                 :part-class="partClass"
                 :notice-class="noticeClass"
@@ -756,6 +822,8 @@ defineExpose({
                 @update:nick="nick = $event"
                 @update:email="email = $event"
                 @update:website="website = $event"
+                @focus-consumed="pendingFocusReplyId = null"
+                @reveal-consumed="pendingRevealReplyId = null"
                 @submit="submitReply"
                 @cancel="cancelReply"
                 @login="emit('login')"
@@ -857,6 +925,8 @@ defineExpose({
                           :website="website"
                           :messages="messages"
                           :error-message="errorMessage"
+                          :auto-focus="pendingFocusReplyId === child.id"
+                          :auto-reveal="pendingRevealReplyId === child.id"
                           :is-unstyled="isUnstyled"
                           :part-class="partClass"
                           :notice-class="noticeClass"
@@ -864,6 +934,8 @@ defineExpose({
                           @update:nick="nick = $event"
                           @update:email="email = $event"
                           @update:website="website = $event"
+                          @focus-consumed="pendingFocusReplyId = null"
+                          @reveal-consumed="pendingRevealReplyId = null"
                           @submit="submitReply"
                           @cancel="cancelReply"
                           @login="emit('login')"
@@ -877,6 +949,12 @@ defineExpose({
           </div>
         </slot>
       </li>
+      <li
+        v-if="spacerHeight > 0 && spacerTarget === 'list'"
+        aria-hidden="true"
+        data-ylc-keyboard-spacer="true"
+        :style="{ height: `${spacerHeight}px`, listStyle: 'none', flexShrink: 0 }"
+      />
     </ul>
 
     <div v-if="nextCursor" :class="partClass('more')" data-ylc-part="more">
@@ -886,5 +964,12 @@ defineExpose({
         </button>
       </slot>
     </div>
+
+    <div
+      v-if="spacerHeight > 0 && spacerTarget === 'root'"
+      aria-hidden="true"
+      data-ylc-keyboard-spacer="true"
+      :style="{ height: `${spacerHeight}px`, flexShrink: 0 }"
+    />
   </section>
 </template>

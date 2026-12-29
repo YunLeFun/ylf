@@ -396,6 +396,8 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
 
     const targetSpaceKey = toValue(options.spaceKey)
     const targetThreadKey = toValue(options.threadKey)
+    const submittedReplyId = targetReplyTo?.id ?? null
+    const submittedText = text
     let overrideToken: string | null | undefined
 
     try {
@@ -435,9 +437,15 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       const res = overrideToken !== undefined
         ? await resolvedClient.value.createComment(targetSpaceKey, payload, { accessToken: overrideToken })
         : await resolvedClient.value.createComment(targetSpaceKey, payload)
-      sourceRef.value = ''
-      if (!submitOptions?.asRoot)
-        replyTo.value = null
+      const sameContext = toValue(options.spaceKey) === targetSpaceKey
+        && toValue(options.threadKey) === targetThreadKey
+      const sameReplyTarget = !isInlineReply || replyTo.value?.id === submittedReplyId
+      const draftMatchesSubmitted = sourceRef.value.trim() === submittedText
+      if (sameContext && sameReplyTarget && draftMatchesSubmitted) {
+        sourceRef.value = ''
+        if (!submitOptions?.asRoot)
+          replyTo.value = null
+      }
       options.onSubmitted?.(res)
       if (res.comment.status === 'waiting') {
         noticeState.value = 'submittedWaiting'
