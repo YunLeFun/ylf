@@ -1,7 +1,7 @@
 {
   "name": "valaxy-addon-yunle-comments",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Valaxy addon for YunLeFun 云言 (Comments Platform)",
   "license": "MIT",
   "homepage": "https://github.com/YunLeFun/ylf/tree/main/packages/valaxy-addon-yunle-comments#readme",

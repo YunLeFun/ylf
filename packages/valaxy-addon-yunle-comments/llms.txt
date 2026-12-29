@@ -23,20 +23,20 @@ Pick the lowest level that satisfies the user's design request:
 
 ## Semantic CSS Tokens (`--ylc-*`)
 
-All 28 tokens can be passed via `tokens` prop / addon option or overridden in CSS on `.ylc-root` / `.ylc-valaxy-host` and `html.dark .ylc-root`.
+All 28 tokens can be passed via the `tokens` prop / addon option or overridden in CSS on `.ylc-valaxy-host .ylc-root` and `html.dark .ylc-valaxy-host .ylc-root`. The addon maps Valaxy colors directly on the thread, so the site's selected theme takes precedence over the system preference.
 
 | Token | Purpose |
 | --- | --- |
-| `--ylc-brand` | Primary accent color (mapped from `--va-c-primary`) |
+| `--ylc-brand` | Primary button background (mapped from `--va-c-primary-dark`, falling back to `--va-c-primary`) |
 | `--ylc-brand-fg` | Text color on primary buttons |
 | `--ylc-brand-text` | Accent foreground color for badges, count pills, links, and active states (adapts for WCAG AA dark contrast) |
 | `--ylc-brand-soft` | Tinted accent background for pills, badges, and fallback avatars |
 | `--ylc-text` | Primary body text color (mapped from `--va-c-text`) |
-| `--ylc-text-muted` | Secondary metadata/hint text color (mapped from `--va-c-text-3`) |
+| `--ylc-text-muted` | Secondary metadata/hint text color (mapped from `--va-c-text-2`) |
 | `--ylc-bg` | Primary surface background (mapped from `--va-c-bg`) |
 | `--ylc-bg-soft` | Subtle panel/composer background (mapped from `--va-c-bg-soft`) |
 | `--ylc-bg-input` | Input/textarea/select background |
-| `--ylc-border` | Default border color (mapped from `--yun-surface-line`) |
+| `--ylc-border` | Default border color (mapped from `--va-c-divider`, falling back to `--yun-surface-line`) |
 | `--ylc-border-focus` | Focus ring and border color |
 | `--ylc-danger` | Error and destructive action color |
 | `--ylc-success` | Success notice and approved badge color |

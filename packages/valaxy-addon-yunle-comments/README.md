@@ -3,7 +3,7 @@
 Valaxy 插件，接入云言（Yunle Comments）。同时支持：
 
 - **默认样式开箱即用**：自动映射 `valaxy-theme-yun` 等 Valaxy 主题的 CSS 变量（亮色 / `html.dark` 暗色）。
-- **内置视觉预设与 Token 定制**：提供 `default`、`minimal`、`card`、`glass`、`unstyled` 五种预设和 26 个语义 `--ylc-*` 变量。
+- **内置视觉预设与 Token 定制**：提供 `default`、`minimal`、`card`、`glass`、`unstyled` 五种预设和 28 个语义 `--ylc-*` 变量。
 - **纯无头（零 CSS）与插槽定制**：通过 `valaxy-addon-yunle-comments/headless` 与 `YunleCommentsHeadless.vue` 完全接管 DOM 与样式。
 - **AI 快速定制契约**：随包内置 [llms.txt](./llms.txt)，让编程 Agent 精准读取全部预设、Token、`data-ylc-part` 钩子和插槽约束。
 
