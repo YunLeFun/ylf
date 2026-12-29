@@ -86,6 +86,12 @@ describe('valaxy-addon-yunle-comments', () => {
     expect(readFileSync(addonIndexDist, 'utf8')).not.toMatch(/\.css\b/)
   })
 
+  it('exposes the same Valaxy theme tokens that the stylesheet applies', () => {
+    const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8')
+    const declarations = Array.from(css.matchAll(/(--ylc-[\w-]+):([^;]+);/g), ([, name, value]) => [name, value.trim()])
+    expect(YUNLE_COMMENTS_STYLE_CONTRACT.valaxyTokenMap).toEqual(Object.fromEntries(declarations))
+  })
+
   it('keeps llms.txt in sync with YUNLE_COMMENTS_STYLE_CONTRACT presets and tokens', () => {
     const llmsUrl = new URL('../llms.txt', import.meta.url)
     expect(existsSync(llmsUrl)).toBe(true)

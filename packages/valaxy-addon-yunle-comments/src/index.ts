@@ -14,16 +14,23 @@ import {
 export const YUNLE_COMMENTS_ADDON_NAME = 'valaxy-addon-yunle-comments'
 
 export const YUNLE_COMMENTS_VALAXY_TOKEN_MAP = Object.freeze({
-  '--ylc-brand': 'var(--va-c-primary, #0078e7)',
+  '--ylc-brand': 'var(--va-c-primary-dark, var(--va-c-primary, #0078e7))',
+  '--ylc-brand-text': 'var(--va-c-link, var(--ylc-brand))',
+  '--ylc-brand-soft': 'color-mix(in srgb, var(--ylc-brand-text) 9%, transparent)',
   '--ylc-text': 'var(--va-c-text, #1f2937)',
-  '--ylc-text-muted': 'var(--va-c-text-3, #6b7280)',
+  '--ylc-text-muted': 'var(--va-c-text-2, #6b7280)',
   '--ylc-bg': 'var(--va-c-bg, #ffffff)',
   '--ylc-bg-soft': 'var(--va-c-bg-soft, #f8fafc)',
-  '--ylc-bg-input': 'var(--va-c-bg, #ffffff)',
-  '--ylc-border': 'var(--yun-surface-line, rgb(128 128 128 / 0.22))',
-  '--ylc-font-family': 'var(--va-font-serif, var(--va-font-sans, inherit))',
+  '--ylc-bg-input': 'var(--ylc-bg)',
+  '--ylc-border': 'var(--va-c-divider, var(--yun-surface-line, rgb(128 128 128 / 0.22)))',
+  '--ylc-border-focus': 'var(--yun-focus-color, var(--ylc-brand-text))',
+  '--ylc-danger': 'var(--va-c-red-1, #dc2626)',
+  '--ylc-success': 'var(--va-c-green-1, #16a34a)',
+  '--ylc-warning': 'var(--va-c-yellow-1, #d97706)',
+  '--ylc-shadow': 'var(--yun-card-shadow, 0 4px 12px rgb(15 23 42 / 0.08))',
+  '--ylc-font-family': 'var(--va-font-sans, inherit)',
   '--ylc-font-mono': 'var(--va-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)',
-} as const)
+} as const satisfies CommentThreadTokens)
 
 export const YUNLE_COMMENTS_STYLE_CONTRACT = Object.freeze({
   presets: COMMENT_THREAD_PRESETS,

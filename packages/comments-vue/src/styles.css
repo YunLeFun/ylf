@@ -1,4 +1,5 @@
-.ylc-root {
+/* Keep palette defaults below host theme classes, regardless of CSS load order. */
+:where(.ylc-root) {
   --ylc-brand: var(--ylf-c-primary, #0078e7);
   --ylc-brand-fg: #ffffff;
   --ylc-brand-text: var(--ylc-brand);
@@ -27,7 +28,9 @@
   --ylc-composer-padding: 0.875rem;
   --ylc-avatar-size: 2.25rem;
   --ylc-avatar-radius: 999px;
+}
 
+.ylc-root {
   display: flex;
   flex-direction: column;
   gap: var(--ylc-gap);
@@ -45,7 +48,7 @@
   box-sizing: border-box;
 }
 
-html.dark .ylc-root {
+:where(html.dark) :where(.ylc-root) {
   --ylc-brand-text: color-mix(in srgb, var(--ylc-brand) 52%, #ffffff);
   --ylc-brand-soft: color-mix(in srgb, var(--ylc-brand) 22%, transparent);
   --ylc-text: var(--ylf-c-text, #e5e7eb);
@@ -62,7 +65,7 @@ html.dark .ylc-root {
 }
 
 @media (prefers-color-scheme: dark) {
-  html:not(.light) .ylc-root {
+  :where(html:not(.light)) :where(.ylc-root) {
     --ylc-brand-text: color-mix(in srgb, var(--ylc-brand) 52%, #ffffff);
     --ylc-brand-soft: color-mix(in srgb, var(--ylc-brand) 22%, transparent);
     --ylc-text: var(--ylf-c-text, #e5e7eb);
