@@ -382,6 +382,205 @@ describe('@yunlefun/comments-vue', () => {
     expect(unstyledWrapper.html()).not.toMatch(/class="[^"]*\bylc-/)
   })
 
+  it('guards one-shot autofocus across remounts and prevents pending-submit draft races', async () => {
+    let resolveFirstSubmit!: (val: unknown) => void
+    const createComment = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirstSubmit = resolve }))
+      .mockResolvedValue({
+        comment: {
+          id: 'c-top',
+          threadId: 't1',
+          canonicalKey: '/race',
+          rootId: null,
+          parentId: null,
+          authorType: 'yunlefun_user' as const,
+          authorDisplay: '云游君',
+          contentHtml: '<p>Top</p>',
+          status: 'approved' as const,
+          isPinned: false,
+          likeCount: 0,
+          createdAt: '2026-12-29T00:02:00.000Z',
+        },
+      })
+    const resolveThread = vi.fn(async () => ({
+      spaceKey: 'blog:yunyoujun',
+      canonicalKey: '/race',
+      resolvedFromAlias: false,
+      authPolicy: 'guest_or_user' as const,
+      readonlyMode: false,
+      thread: { id: 't1', canonicalKey: '/race', title: 'Race', status: 'open' as const, approvedCount: 2, viewCount: 1, reactionCounts: {} },
+      comments: [
+        {
+          id: 'c-a',
+          rootId: null,
+          parentId: null,
+          authorType: 'guest' as const,
+          authorDisplay: 'AuthorA',
+          contentHtml: '<p>A</p>',
+          status: 'approved' as const,
+          isPinned: false,
+          likeCount: 0,
+          createdAt: '2026-12-29T00:00:00.000Z',
+          children: [],
+        },
+        {
+          id: 'c-b',
+          rootId: null,
+          parentId: null,
+          authorType: 'guest' as const,
+          authorDisplay: 'AuthorB',
+          contentHtml: '<p>B</p>',
+          status: 'approved' as const,
+          isPinned: false,
+          likeCount: 0,
+          createdAt: '2026-12-29T00:01:00.000Z',
+          children: [],
+        },
+      ],
+      nextCursor: null,
+      myReactions: { thread: [], comments: {} },
+    }))
+    const client = { resolveThread, createComment } as unknown as YunleCommentsClient
+
+    const wrapper = mount(CommentThread, {
+      attachTo: document.body,
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/race',
+        currentUser: { displayName: '云游君' },
+      },
+    })
+    await flushPromises()
+
+    // 1. Open reply A -> autofocuses A textarea once
+    await wrapper.find('[data-comment-id="c-a"] button[data-action="reply"]').trigger('click')
+    await flushPromises()
+    const replyATextarea = wrapper.find('[data-comment-id="c-a"] textarea').element as HTMLTextAreaElement
+    expect(document.activeElement).toBe(replyATextarea)
+
+    // 2. Submit reply A (in-flight), switch to reply B and type B draft before A resolves
+    await wrapper.find('[data-comment-id="c-a"] textarea').setValue('Reply to A')
+    await wrapper.find('[data-comment-id="c-a"] form').trigger('submit.prevent')
+    await wrapper.find('[data-comment-id="c-b"] button[data-action="reply"]').trigger('click')
+    await wrapper.find('[data-comment-id="c-b"] textarea').setValue('Draft for B')
+
+    // Now resolve A's submission — B's target and draft MUST remain untouched
+    resolveFirstSubmit({
+      comment: {
+        id: 'c-new-a',
+        threadId: 't1',
+        canonicalKey: '/race',
+        rootId: 'c-a',
+        parentId: 'c-a',
+        authorType: 'yunlefun_user' as const,
+        authorDisplay: '云游君',
+        contentHtml: '<p>Reply to A</p>',
+        status: 'approved' as const,
+        isPinned: false,
+        likeCount: 0,
+        createdAt: '2026-12-29T00:03:00.000Z',
+      },
+    })
+    await flushPromises()
+    expect((wrapper.vm as unknown as { replyTo: { id: string } | null }).replyTo?.id).toBe('c-b')
+    expect((wrapper.vm as unknown as { replyContentMd: string }).replyContentMd).toBe('Draft for B')
+
+    // 3. Submitting top composer refreshes and remounts inline reply B WITHOUT stealing focus from top textarea
+    const topTextarea = wrapper.find('form[data-ylc-part="composer"]:not([data-ylc-inline-reply="true"]) textarea')
+    ;(topTextarea.element as HTMLTextAreaElement).focus()
+    await topTextarea.setValue('New top comment')
+    await wrapper.find('form[data-ylc-part="composer"]:not([data-ylc-inline-reply="true"])').trigger('submit.prevent')
+    await flushPromises()
+    const remountedBTextarea = wrapper.find('[data-comment-id="c-b"] textarea').element as HTMLTextAreaElement
+    expect(document.activeElement).not.toBe(remountedBTextarea)
+
+    // 4. Toggling readonly -> editable remounts inline reply B WITHOUT stealing focus
+    ;(topTextarea.element as HTMLTextAreaElement).focus()
+    await wrapper.setProps({ readonly: true })
+    await flushPromises()
+    await wrapper.setProps({ readonly: false })
+    await flushPromises()
+    const afterReadonlyB = wrapper.find('[data-comment-id="c-b"] textarea').element as HTMLTextAreaElement
+    expect(document.activeElement).not.toBe(afterReadonlyB)
+
+    // 4b. Preserves focus when user is actively typing in inline reply B during a background refresh
+    const activeB = wrapper.find('[data-comment-id="c-b"] textarea').element as HTMLTextAreaElement
+    activeB.focus()
+    expect(document.activeElement).toBe(activeB)
+    await (wrapper.vm as unknown as { refresh: () => Promise<void> }).refresh()
+    await flushPromises()
+    const refreshedB = wrapper.find('[data-comment-id="c-b"] textarea').element as HTMLTextAreaElement
+    expect(document.activeElement).toBe(refreshedB)
+
+    // 5. Editing an inline reply while its submission is pending keeps both draft and replyTo attached
+    let resolveEdited!: (val: unknown) => void
+    createComment.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveEdited = resolve
+    }))
+    await wrapper.find('[data-comment-id="c-b"] textarea').setValue('Original B')
+    await wrapper.find('[data-comment-id="c-b"] form').trigger('submit.prevent')
+    await wrapper.find('[data-comment-id="c-b"] textarea').setValue('Edited B while pending')
+    resolveEdited({
+      comment: {
+        id: 'c-new-b',
+        threadId: 't1',
+        canonicalKey: '/race',
+        rootId: 'c-b',
+        parentId: 'c-b',
+        authorType: 'yunlefun_user' as const,
+        authorDisplay: '云游君',
+        contentHtml: '<p>Original B</p>',
+        status: 'waiting' as const,
+        isPinned: false,
+        likeCount: 0,
+        createdAt: '2026-12-29T00:04:00.000Z',
+      },
+    })
+    await flushPromises()
+    expect((wrapper.vm as unknown as { replyTo: { id: string } | null }).replyTo?.id).toBe('c-b')
+    expect((wrapper.vm as unknown as { replyContentMd: string }).replyContentMd).toBe('Edited B while pending')
+
+    // 6. When inline reply target disappears after list refresh, top composer still posts as root (not hijacked)
+    resolveThread.mockResolvedValueOnce({
+      spaceKey: 'blog:yunyoujun',
+      canonicalKey: '/race',
+      resolvedFromAlias: false,
+      authPolicy: 'guest_or_user' as const,
+      readonlyMode: false,
+      thread: { id: 't1', canonicalKey: '/race', title: 'Race', status: 'open' as const, approvedCount: 1, viewCount: 1, reactionCounts: {} },
+      comments: [{
+        id: 'c-a',
+        rootId: null,
+        parentId: null,
+        authorType: 'guest' as const,
+        authorDisplay: 'AuthorA',
+        contentHtml: '<p>A</p>',
+        status: 'approved' as const,
+        isPinned: false,
+        likeCount: 0,
+        createdAt: '2026-12-29T00:00:00.000Z',
+        children: [],
+      }],
+      nextCursor: null,
+      myReactions: { thread: [], comments: {} },
+    })
+    createComment.mockClear()
+    await (wrapper.vm as unknown as { refresh: () => Promise<void> }).refresh()
+    await flushPromises()
+    const topForm2 = wrapper.find('form[data-ylc-part="composer"]:not([data-ylc-inline-reply="true"])')
+    expect(topForm2.find('.ylc-reply-banner').exists()).toBe(false)
+    await topForm2.find('textarea').setValue('Independent root post')
+    await topForm2.trigger('submit.prevent')
+    await flushPromises()
+    expect(createComment).toHaveBeenCalledWith('blog:yunyoujun', expect.objectContaining({
+      parentId: null,
+      contentMd: 'Independent root post',
+    }))
+
+    wrapper.unmount()
+  })
+
   it('supports zh-CN short submit label, English locale, and interactive Markdown tip', async () => {
     const client = {
       resolveThread: vi.fn(async () => ({

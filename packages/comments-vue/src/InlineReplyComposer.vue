@@ -2,7 +2,7 @@
 import type { CommentThreadPart } from './comment-thread-types'
 import type { CommentThreadMessages } from './i18n'
 import type { CommentReplyTarget, CommentUserIdentity } from './useCommentThread'
-import { nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
 
 const props = defineProps<{
   replyTo: CommentReplyTarget
@@ -16,6 +16,8 @@ const props = defineProps<{
   website: string
   messages: CommentThreadMessages
   errorMessage?: string
+  autoFocus?: boolean
+  autoReveal?: boolean
   isUnstyled: boolean
   partClass: (part: CommentThreadPart, extraActive?: boolean) => string | undefined
   noticeClass: (kind: 'ok' | 'err') => string | undefined
@@ -26,6 +28,8 @@ const emit = defineEmits<{
   'update:nick': [value: string]
   'update:email': [value: string]
   'update:website': [value: string]
+  'focusConsumed': []
+  'revealConsumed': []
   'submit': []
   'cancel': []
   'login': []
@@ -87,15 +91,26 @@ function handleDocumentKeydown(event: KeyboardEvent) {
     closeMdTip()
 }
 
-onMounted(async () => {
+onMounted(() => {
   if (typeof document !== 'undefined') {
     document.addEventListener('pointerdown', handleDocumentPointerDown)
     document.addEventListener('keydown', handleDocumentKeydown)
   }
-  await nextTick()
-  containerRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
-  if (!props.requiresLogin)
-    textareaRef.value?.focus?.({ preventScroll: true })
+  const prefersReducedMotion = typeof window !== 'undefined'
+    && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
+  const isFinePointer = typeof window !== 'undefined'
+    && window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches === true
+  if (props.autoReveal) {
+    emit('revealConsumed')
+    containerRef.value?.scrollIntoView?.({
+      behavior: prefersReducedMotion ? 'instant' : 'smooth',
+      block: isFinePointer ? 'nearest' : 'center',
+    })
+  }
+  if (props.autoFocus && !props.requiresLogin) {
+    emit('focusConsumed')
+    textareaRef.value?.focus?.(isFinePointer ? { preventScroll: true } : undefined)
+  }
 })
 
 onBeforeUnmount(() => {
@@ -208,7 +223,7 @@ onBeforeUnmount(() => {
       :value="modelValue"
       :class="[partClass('textarea'), isUnstyled ? undefined : 'ylc-textarea--inline'].filter(Boolean).join(' ') || undefined"
       data-ylc-part="textarea"
-      rows="3"
+      rows="2"
       :placeholder="messages.contentPlaceholder"
       required
       @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
