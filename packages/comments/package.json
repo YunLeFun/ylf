@@ -1,7 +1,7 @@
 {
   "name": "@yunlefun/comments",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "YunLeFun 云言 (Comments Platform) TypeScript client SDK and multi-backend provider adapter",
   "license": "MIT",
   "homepage": "https://github.com/YunLeFun/ylf/tree/main/packages/comments#readme",

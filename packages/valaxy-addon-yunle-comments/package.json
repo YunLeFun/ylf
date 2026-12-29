@@ -52,8 +52,8 @@
     "vue": "^3.5.0"
   },
   "dependencies": {
-    "@yunlefun/comments": "workspace:*",
-    "@yunlefun/comments-vue": "workspace:*"
+    "@yunlefun/comments": "workspace:^",
+    "@yunlefun/comments-vue": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",
