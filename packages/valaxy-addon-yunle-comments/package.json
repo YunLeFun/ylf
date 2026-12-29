@@ -1,7 +1,7 @@
 {
   "name": "valaxy-addon-yunle-comments",
   "type": "module",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Valaxy addon for YunLeFun 云言 (Comments Platform)",
   "license": "MIT",
   "homepage": "https://github.com/YunLeFun/ylf/tree/main/packages/valaxy-addon-yunle-comments#readme",
@@ -29,6 +29,7 @@
     "./client/options": "./client/options.ts",
     "./components/YunleComments.vue": "./components/YunleComments.vue",
     "./components/YunleCommentsHeadless.vue": "./components/YunleCommentsHeadless.vue",
+    "./package.json": "./package.json",
     "./style.css": "./style.css",
     "./llms.txt": "./llms.txt"
   },
