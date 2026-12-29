@@ -144,7 +144,12 @@ const markMaskId = useId()
 const rootRef = ref<HTMLElement | null>(null)
 const pendingFocusReplyId = ref<string | null>(null)
 const pendingRevealReplyId = ref<string | null>(null)
-const { spacerHeight, spacerTarget, reset: resetKeyboardAvoidance } = useKeyboardAvoidance({
+const {
+  spacerHeight,
+  spacerTarget,
+  release: releaseKeyboardAvoidance,
+  reset: resetKeyboardAvoidance,
+} = useKeyboardAvoidance({
   rootRef,
   scrollOffsetTop: () => props.scrollOffsetTop,
 })
@@ -201,6 +206,21 @@ const showTopReplyBanner = computed(() => Boolean(
   && replyOpenedInlineId.value !== replyTo.value.id,
 ))
 
+function measureInlineReplyLayoutHeight(): number {
+  const inlineEl = rootRef.value?.querySelector('[data-ylc-inline-reply="true"]')
+  if (!(inlineEl instanceof HTMLElement))
+    return 0
+  const style = typeof window !== 'undefined' ? window.getComputedStyle(inlineEl) : null
+  const marginTop = style ? Number.parseFloat(style.marginTop || '0') || 0 : 0
+  const marginBottom = style ? Number.parseFloat(style.marginBottom || '0') || 0 : 0
+  return Math.ceil(inlineEl.getBoundingClientRect().height + marginTop + marginBottom)
+}
+
+function handleCancelReply() {
+  releaseKeyboardAvoidance({ collapsedHeight: measureInlineReplyLayoutHeight() })
+  cancelReply()
+}
+
 function handleStartReply(item: CommentThreadItem) {
   if (isReadonly.value)
     return
@@ -208,7 +228,7 @@ function handleStartReply(item: CommentThreadItem) {
     pendingFocusReplyId.value = null
     pendingRevealReplyId.value = null
     replyOpenedInlineId.value = null
-    resetKeyboardAvoidance()
+    releaseKeyboardAvoidance({ collapsedHeight: measureInlineReplyLayoutHeight() })
     cancelReply()
     return
   }
@@ -825,7 +845,7 @@ defineExpose({
                 @focus-consumed="pendingFocusReplyId = null"
                 @reveal-consumed="pendingRevealReplyId = null"
                 @submit="submitReply"
-                @cancel="cancelReply"
+                @cancel="handleCancelReply"
                 @login="emit('login')"
               />
 
@@ -937,7 +957,7 @@ defineExpose({
                           @focus-consumed="pendingFocusReplyId = null"
                           @reveal-consumed="pendingRevealReplyId = null"
                           @submit="submitReply"
-                          @cancel="cancelReply"
+                          @cancel="handleCancelReply"
                           @login="emit('login')"
                         />
                       </div>

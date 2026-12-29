@@ -273,7 +273,13 @@ html.dark .ylc-powered-brand:hover {
   margin-top: 0.65rem;
   padding: 0.7rem;
   border-color: color-mix(in srgb, var(--ylc-brand) 28%, var(--ylc-border));
-  animation: ylc-inline-in 160ms ease;
+  transform-origin: top center;
+  animation: ylc-inline-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ylc-root > [data-ylc-keyboard-spacer='true'],
+.ylc-list > [data-ylc-keyboard-spacer='true'] {
+  margin-top: calc(var(--ylc-gap) * -1);
 }
 
 .ylc-root .ylc-textarea--inline {
@@ -290,7 +296,7 @@ html.dark .ylc-powered-brand:hover {
 @keyframes ylc-inline-in {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-6px) scale(0.992);
   }
 }
 
