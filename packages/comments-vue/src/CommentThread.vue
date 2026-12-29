@@ -15,6 +15,7 @@ import type {
 import type { CommentThreadMessages } from './i18n'
 import type { CommentReplyTarget, CommentUserIdentity, UseCommentThreadOptions } from './useCommentThread'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useId, useSlots } from 'vue'
+import InlineReplyComposer from './InlineReplyComposer.vue'
 import { useCommentThread } from './useCommentThread'
 
 const props = withDefaults(defineProps<{
@@ -114,6 +115,7 @@ const {
   email,
   website,
   contentMd,
+  replyContentMd,
   replyTo,
   reportingId,
   reportReason,
@@ -123,6 +125,7 @@ const {
   messages,
   fetchThread,
   submit,
+  submitReply,
   toggleLike,
   hasLiked,
   startReply,
@@ -173,10 +176,35 @@ async function handleToggleLike(item: CommentThreadItem) {
     triggerLikePop(item.id)
 }
 
+const hasMountedReplyTarget = computed(() => {
+  const targetId = replyTo.value?.id
+  if (!targetId)
+    return false
+  return comments.value.some(
+    item => item.id === targetId || item.children.some(child => child.id === targetId),
+  )
+})
+
 function handleStartReply(item: CommentThreadItem) {
+  if (isReadonly.value)
+    return
+  if (replyTo.value?.id === item.id) {
+    cancelReply()
+    return
+  }
   startReply(item)
-  if (!isReadonly.value && requiresLogin.value)
-    rootRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+}
+
+function handleTopSubmit() {
+  void submit({ asRoot: hasMountedReplyTarget.value })
+}
+
+function handleTopTextareaKeydown(event: KeyboardEvent) {
+  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault()
+    if (!submitting.value && contentMd.value.trim())
+      handleTopSubmit()
+  }
 }
 
 function hasValidAvatar(url: string | null | undefined): url is string {
@@ -262,6 +290,7 @@ const slotCtx = reactive({
   email: state.email,
   website: state.website,
   contentMd: state.contentMd,
+  replyContentMd: state.replyContentMd,
   replyTo: state.replyTo,
   reportingId: state.reportingId,
   reportReason: state.reportReason,
@@ -273,6 +302,7 @@ const slotCtx = reactive({
   refresh: state.refresh,
   loadMore: state.loadMore,
   submit: state.submit,
+  submitReply: state.submitReply,
   toggleLike: state.toggleLike,
   hasLiked: state.hasLiked,
   startReply: state.startReply,
@@ -286,6 +316,7 @@ const slotCtx = reactive({
   setEmail: (value: string) => { state.email.value = value },
   setWebsite: (value: string) => { state.website.value = value },
   setContentMd: (value: string) => { state.contentMd.value = value },
+  setReplyContentMd: (value: string) => { state.replyContentMd.value = value },
   setReportReason: (value: typeof state.reportReason.value) => { state.reportReason.value = value },
   setReportDetail: (value: string) => { state.reportDetail.value = value },
 }) as unknown as CommentThreadSlotContext
@@ -352,11 +383,13 @@ function noticeClass(kind: 'ok' | 'err'): string | undefined {
 
 defineExpose({
   contentMd,
+  replyContentMd,
   replyTo,
   authRequiredByServer: state.authRequiredByServer,
   errorMessage,
   noticeMessage,
   setContentMd: (value: string) => { contentMd.value = value },
+  setReplyContentMd: (value: string) => { replyContentMd.value = value },
   setReplyTo: (value: CommentReplyTarget | null) => { replyTo.value = value },
   setAuthRequired: (value: boolean) => { state.authRequiredByServer.value = value },
   setErrorMessage: (value: string) => { errorMessage.value = value },
@@ -427,7 +460,7 @@ defineExpose({
         data-ylc-auth-gate="true"
       >
         <div
-          v-if="replyTo"
+          v-if="replyTo && !hasMountedReplyTarget"
           :class="[partClass('replyBanner'), isUnstyled ? undefined : 'ylc-reply-banner--gate'].filter(Boolean).join(' ') || undefined"
           data-ylc-part="reply-banner"
         >
@@ -467,7 +500,7 @@ defineExpose({
       <div v-else-if="!isReadonly && loading && !currentUser" :class="partClass('empty')" data-ylc-part="loading">
         {{ messages.loading }}
       </div>
-      <form v-else-if="!isReadonly" :class="partClass('composer')" data-ylc-part="composer" @submit.prevent="submit">
+      <form v-else-if="!isReadonly" :class="partClass('composer')" data-ylc-part="composer" @submit.prevent="handleTopSubmit">
         <div v-if="currentUser" :class="isUnstyled ? undefined : 'ylc-user-bar'" data-testid="yunle-user-bar">
           <div :class="isUnstyled ? undefined : 'ylc-user-info'">
             <img
@@ -493,7 +526,7 @@ defineExpose({
           <input v-model="website" type="url" :class="partClass('input')" data-ylc-part="input" :placeholder="messages.websitePlaceholder" maxlength="200" autocomplete="url">
         </div>
 
-        <div v-if="replyTo" :class="partClass('replyBanner')" data-ylc-part="reply-banner">
+        <div v-if="replyTo && !hasMountedReplyTarget" :class="partClass('replyBanner')" data-ylc-part="reply-banner">
           <span>{{ messages.replyingToPrefix }} <strong>@{{ replyTo.authorDisplay }}</strong><template v-if="messages.replyingToSuffix"> {{ messages.replyingToSuffix }}</template></span>
           <button type="button" :class="partClass('buttonGhost')" data-ylc-part="button-ghost" @click="cancelReply">
             {{ messages.cancel }}
@@ -507,6 +540,7 @@ defineExpose({
           rows="4"
           :placeholder="messages.contentPlaceholder"
           required
+          @keydown="handleTopTextareaKeydown"
         />
 
         <div :class="partClass('actions')" data-ylc-part="actions">
@@ -545,7 +579,7 @@ defineExpose({
             </div>
           </div>
           <button type="submit" :class="partClass('button')" data-ylc-part="button" :disabled="submitting || !contentMd.trim()">
-            {{ submitting ? messages.submitting : (replyTo ? messages.submitReply : messages.submit) }}
+            {{ submitting ? messages.submitting : (replyTo && !hasMountedReplyTarget ? messages.submitReply : messages.submit) }}
           </button>
         </div>
       </form>
@@ -557,7 +591,7 @@ defineExpose({
     <p v-if="noticeMessage" :class="noticeClass('ok')" data-ylc-part="notice-ok" role="status">
       {{ noticeMessage }}
     </p>
-    <p v-if="errorMessage" :class="noticeClass('err')" data-ylc-part="notice-err" role="alert">
+    <p v-if="errorMessage && !hasMountedReplyTarget" :class="noticeClass('err')" data-ylc-part="notice-err" role="alert">
       {{ errorMessage }}
     </p>
 
@@ -640,9 +674,11 @@ defineExpose({
                 </button>
                 <button
                   type="button"
-                  :class="[partClass('buttonGhost'), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
+                  :class="[partClass('buttonGhost', replyTo?.id === item.id), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
                   data-ylc-part="button-ghost"
                   data-action="reply"
+                  :data-active="replyTo?.id === item.id ? 'true' : 'false'"
+                  :aria-expanded="replyTo?.id === item.id ? 'true' : 'false'"
                   @click="handleStartReply(item)"
                 >
                   <svg
@@ -699,6 +735,31 @@ defineExpose({
                   {{ messages.submitReport }}
                 </button>
               </div>
+
+              <InlineReplyComposer
+                v-if="!isReadonly && replyTo?.id === item.id"
+                :reply-to="replyTo"
+                :requires-login="requiresLogin"
+                :current-user="currentUser"
+                :auth-loading="authLoading"
+                :submitting="submitting"
+                :model-value="replyContentMd"
+                :nick="nick"
+                :email="email"
+                :website="website"
+                :messages="messages"
+                :error-message="errorMessage"
+                :is-unstyled="isUnstyled"
+                :part-class="partClass"
+                :notice-class="noticeClass"
+                @update:model-value="replyContentMd = $event"
+                @update:nick="nick = $event"
+                @update:email="email = $event"
+                @update:website="website = $event"
+                @submit="submitReply"
+                @cancel="cancelReply"
+                @login="emit('login')"
+              />
 
               <ul v-if="item.children.length > 0" :class="partClass('children')" data-ylc-part="children">
                 <li v-for="child in item.children" :key="child.id" :class="partClass('child')" data-ylc-part="child" :data-comment-id="child.id">
@@ -759,9 +820,11 @@ defineExpose({
                           </button>
                           <button
                             type="button"
-                            :class="[partClass('buttonGhost'), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
+                            :class="[partClass('buttonGhost', replyTo?.id === child.id), isUnstyled ? undefined : 'ylc-action-btn'].filter(Boolean).join(' ') || undefined"
                             data-ylc-part="button-ghost"
                             data-action="reply"
+                            :data-active="replyTo?.id === child.id ? 'true' : 'false'"
+                            :aria-expanded="replyTo?.id === child.id ? 'true' : 'false'"
                             @click="handleStartReply(child)"
                           >
                             <svg
@@ -781,6 +844,30 @@ defineExpose({
                             <span>{{ messages.replyAction }}</span>
                           </button>
                         </div>
+                        <InlineReplyComposer
+                          v-if="!isReadonly && replyTo?.id === child.id"
+                          :reply-to="replyTo"
+                          :requires-login="requiresLogin"
+                          :current-user="currentUser"
+                          :auth-loading="authLoading"
+                          :submitting="submitting"
+                          :model-value="replyContentMd"
+                          :nick="nick"
+                          :email="email"
+                          :website="website"
+                          :messages="messages"
+                          :error-message="errorMessage"
+                          :is-unstyled="isUnstyled"
+                          :part-class="partClass"
+                          :notice-class="noticeClass"
+                          @update:model-value="replyContentMd = $event"
+                          @update:nick="nick = $event"
+                          @update:email="email = $event"
+                          @update:website="website = $event"
+                          @submit="submitReply"
+                          @cancel="cancelReply"
+                          @login="emit('login')"
+                        />
                       </div>
                     </div>
                   </slot>

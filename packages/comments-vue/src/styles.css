@@ -269,6 +269,37 @@ html.dark .ylc-powered-brand:hover {
   resize: vertical;
 }
 
+.ylc-root .ylc-inline-reply {
+  margin-top: 0.65rem;
+  padding: 0.7rem;
+  border-color: color-mix(in srgb, var(--ylc-brand) 28%, var(--ylc-border));
+  animation: ylc-inline-in 160ms ease;
+}
+
+.ylc-root .ylc-textarea--inline {
+  min-height: 4.5rem;
+}
+
+.ylc-inline-reply-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+@keyframes ylc-inline-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ylc-root .ylc-inline-reply {
+    animation: none;
+  }
+}
+
 .ylc-reply-banner {
   display: flex;
   align-items: center;

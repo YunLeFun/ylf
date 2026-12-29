@@ -77,6 +77,11 @@ export interface UseCommentThreadOptions {
   onError?: (error: unknown) => void
 }
 
+export interface SubmitCommentOptions {
+  asRoot?: boolean
+  useReplyDraft?: boolean
+}
+
 export interface UseCommentThreadReturn {
   loading: Ref<boolean>
   loadingMore: Ref<boolean>
@@ -98,6 +103,7 @@ export interface UseCommentThreadReturn {
   email: Ref<string>
   website: Ref<string>
   contentMd: Ref<string>
+  replyContentMd: Ref<string>
   replyTo: Ref<CommentReplyTarget | null>
   reportingId: Ref<string | null>
   reportReason: Ref<ReportReasonCode>
@@ -108,7 +114,8 @@ export interface UseCommentThreadReturn {
   fetchThread: (append?: boolean) => Promise<void>
   refresh: () => Promise<void>
   loadMore: () => Promise<void>
-  submit: () => Promise<void>
+  submit: (options?: SubmitCommentOptions) => Promise<void>
+  submitReply: () => Promise<void>
   toggleLike: (item: CommentThreadItem) => Promise<void>
   hasLiked: (id: string) => boolean
   startReply: (item: CommentThreadItem) => void
@@ -217,6 +224,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
   const email = ref('')
   const website = ref('')
   const contentMd = ref('')
+  const replyContentMd = ref('')
   const replyTo = ref<CommentReplyTarget | null>(null)
   const reportingId = ref<string | null>(null)
   const reportReason = ref<ReportReasonCode>('spam')
@@ -364,8 +372,15 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     await fetchThread(true)
   }
 
-  async function submit() {
-    const text = contentMd.value.trim()
+  async function submit(submitOptions?: SubmitCommentOptions) {
+    const isInlineReply = Boolean(submitOptions?.useReplyDraft)
+    const targetReplyTo = submitOptions?.asRoot
+      ? null
+      : (replyTo.value ? { ...replyTo.value } : null)
+    if (isInlineReply && !targetReplyTo)
+      return
+    const sourceRef = isInlineReply ? replyContentMd : contentMd
+    const text = sourceRef.value.trim()
     if (!text || submitting.value || isReadonly.value)
       return
     if (!policyResolved.value && !currentUser.value && !hasResolvedToken.value)
@@ -381,7 +396,6 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
 
     const targetSpaceKey = toValue(options.spaceKey)
     const targetThreadKey = toValue(options.threadKey)
-    const targetReplyTo = replyTo.value ? { ...replyTo.value } : null
     let overrideToken: string | null | undefined
 
     try {
@@ -421,8 +435,9 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       const res = overrideToken !== undefined
         ? await resolvedClient.value.createComment(targetSpaceKey, payload, { accessToken: overrideToken })
         : await resolvedClient.value.createComment(targetSpaceKey, payload)
-      contentMd.value = ''
-      replyTo.value = null
+      sourceRef.value = ''
+      if (!submitOptions?.asRoot)
+        replyTo.value = null
       options.onSubmitted?.(res)
       if (res.comment.status === 'waiting') {
         noticeState.value = 'submittedWaiting'
@@ -466,6 +481,10 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     }
   }
 
+  async function submitReply() {
+    await submit({ useReplyDraft: true })
+  }
+
   async function toggleLike(item: CommentThreadItem) {
     try {
       const res = await resolvedClient.value.toggleReaction(toValue(options.spaceKey), {
@@ -501,15 +520,13 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
       id: item.id,
       authorDisplay: item.authorDisplay,
     }
-    if (requiresLogin.value) {
-      errorState.value = { kind: 'auth' }
-      return
-    }
     noticeState.value = null
+    errorState.value = null
   }
 
   function cancelReply() {
     replyTo.value = null
+    replyContentMd.value = ''
   }
 
   function toggleReport(id: string) {
@@ -549,6 +566,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
 
     watch(() => [toValue(options.spaceKey), toValue(options.threadKey)], () => {
       replyTo.value = null
+      replyContentMd.value = ''
       reportingId.value = null
       authRequiredByServer.value = false
       void fetchThread(false)
@@ -589,6 +607,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     email,
     website,
     contentMd,
+    replyContentMd,
     replyTo,
     reportingId,
     reportReason,
@@ -600,6 +619,7 @@ export function useCommentThread(options: UseCommentThreadOptions): UseCommentTh
     refresh,
     loadMore,
     submit,
+    submitReply,
     toggleLike,
     hasLiked,
     startReply,
