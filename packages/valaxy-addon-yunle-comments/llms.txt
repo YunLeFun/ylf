@@ -23,12 +23,14 @@ Pick the lowest level that satisfies the user's design request:
 
 ## Semantic CSS Tokens (`--ylc-*`)
 
-All 26 tokens can be passed via `tokens` prop / addon option or overridden in CSS on `.ylc-root` / `.ylc-valaxy-host` and `html.dark .ylc-root`.
+All 28 tokens can be passed via `tokens` prop / addon option or overridden in CSS on `.ylc-root` / `.ylc-valaxy-host` and `html.dark .ylc-root`.
 
 | Token | Purpose |
 | --- | --- |
 | `--ylc-brand` | Primary accent color (mapped from `--va-c-primary`) |
 | `--ylc-brand-fg` | Text color on primary buttons |
+| `--ylc-brand-text` | Accent foreground color for badges, count pills, links, and active states (adapts for WCAG AA dark contrast) |
+| `--ylc-brand-soft` | Tinted accent background for pills, badges, and fallback avatars |
 | `--ylc-text` | Primary body text color (mapped from `--va-c-text`) |
 | `--ylc-text-muted` | Secondary metadata/hint text color (mapped from `--va-c-text-3`) |
 | `--ylc-bg` | Primary surface background (mapped from `--va-c-bg`) |
@@ -45,7 +47,7 @@ All 26 tokens can be passed via `tokens` prop / addon option or overridden in CS
 | `--ylc-shadow` | Surface elevation shadow (used by `card` and `glass` presets) |
 | `--ylc-backdrop` | Backdrop filter value (used by `glass` preset) |
 | `--ylc-border-width` | Standard border width |
-| `--ylc-font-family` | Base font family (mapped from `--va-font-serif` / `--va-font-sans`) |
+| `--ylc-font-family` | Base font family (mapped from `--va-font-sans`) |
 | `--ylc-font-mono` | Monospace font family for code blocks |
 | `--ylc-font-size` | Root font size |
 | `--ylc-line-height` | Root line height |

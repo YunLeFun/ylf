@@ -65,6 +65,8 @@ export type CommentThreadClasses = Partial<Record<CommentThreadPart, string>>
 export const COMMENT_THREAD_TOKENS = [
   '--ylc-brand',
   '--ylc-brand-fg',
+  '--ylc-brand-text',
+  '--ylc-brand-soft',
   '--ylc-text',
   '--ylc-text-muted',
   '--ylc-bg',
