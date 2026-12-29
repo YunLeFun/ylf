@@ -1191,4 +1191,115 @@ describe('@yunlefun/comments-vue', () => {
     await vm.refresh()
     expect(resolveThread).toHaveBeenCalledTimes(2)
   })
+
+  it('coordinates inline reply reveal with keyboard avoidance on mobile while keeping desktop and auth-gate scrollIntoView', async () => {
+    const originalMatchMedia = window.matchMedia
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
+    const scrollIntoViewSpy = vi.fn()
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewSpy
+
+    let finePointer = false
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query.includes('pointer: fine') ? finePointer : false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+
+    const client = {
+      resolveThread: vi.fn(async (spaceKey: string, key: string) => ({
+        spaceKey,
+        canonicalKey: key,
+        resolvedFromAlias: false,
+        authPolicy: key === '/gate' ? 'user_only' as const : 'guest_or_user' as const,
+        readonlyMode: false,
+        thread: { id: 't1', canonicalKey: key, title: 'Test', status: 'open' as const, approvedCount: 1, viewCount: 1, reactionCounts: {} },
+        comments: [{
+          id: 'c1',
+          rootId: null,
+          parentId: null,
+          authorType: 'guest' as const,
+          authorDisplay: 'Alice',
+          contentHtml: '<p>Hi</p>',
+          status: 'approved' as const,
+          isPinned: false,
+          likeCount: 0,
+          createdAt: '2026-12-29T00:00:00.000Z',
+          children: [],
+        }],
+        nextCursor: null,
+        myReactions: { thread: [], comments: {} },
+      })),
+    } as unknown as YunleCommentsClient
+
+    try {
+      // 1. Mobile editable reply skips competing scrollIntoView and focuses with preventScroll
+      const mobileWrapper = mount(CommentThread, {
+        attachTo: document.body,
+        props: { client, spaceKey: 'blog:yunyoujun', threadKey: '/mobile', currentUser: { displayName: '云游君' } },
+      })
+      await flushPromises()
+      scrollIntoViewSpy.mockClear()
+      await mobileWrapper.find('button[data-action="reply"]').trigger('click')
+      await flushPromises()
+      expect(scrollIntoViewSpy).not.toHaveBeenCalled()
+      expect(document.activeElement).toBe(mobileWrapper.find('form[data-ylc-inline-reply="true"] textarea').element)
+      mobileWrapper.unmount()
+
+      // 2. Mobile logged-out auth gate still calls scrollIntoView (no keyboard)
+      const gateWrapper = mount(CommentThread, {
+        attachTo: document.body,
+        props: { client, spaceKey: 'blog:yunyoujun', threadKey: '/gate' },
+      })
+      await flushPromises()
+      scrollIntoViewSpy.mockClear()
+      await gateWrapper.find('button[data-action="reply"]').trigger('click')
+      await flushPromises()
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+      gateWrapper.unmount()
+
+      // 3. Mobile pinch-zoom fallback restores scrollIntoView when keyboard avoidance skips zoomed viewports
+      const originalVv = window.visualViewport
+      Object.defineProperty(window, 'visualViewport', {
+        value: { height: 700, offsetTop: 0, pageTop: 0, scale: 1.5, addEventListener: vi.fn(), removeEventListener: vi.fn() },
+        configurable: true,
+      })
+      try {
+        const zoomedWrapper = mount(CommentThread, {
+          attachTo: document.body,
+          props: { client, spaceKey: 'blog:yunyoujun', threadKey: '/zoomed', currentUser: { displayName: '云游君' } },
+        })
+        await flushPromises()
+        scrollIntoViewSpy.mockClear()
+        await zoomedWrapper.find('button[data-action="reply"]').trigger('click')
+        await flushPromises()
+        expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' })
+        zoomedWrapper.unmount()
+      }
+      finally {
+        Object.defineProperty(window, 'visualViewport', { value: originalVv, configurable: true })
+      }
+
+      // 4. Desktop fine pointer calls scrollIntoView(nearest)
+      finePointer = true
+      const desktopWrapper = mount(CommentThread, {
+        attachTo: document.body,
+        props: { client, spaceKey: 'blog:yunyoujun', threadKey: '/desktop', currentUser: { displayName: '云游君' } },
+      })
+      await flushPromises()
+      scrollIntoViewSpy.mockClear()
+      await desktopWrapper.find('button[data-action="reply"]').trigger('click')
+      await flushPromises()
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' })
+      desktopWrapper.unmount()
+    }
+    finally {
+      window.matchMedia = originalMatchMedia
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView
+    }
+  })
 })

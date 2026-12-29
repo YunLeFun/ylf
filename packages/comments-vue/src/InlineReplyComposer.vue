@@ -3,6 +3,7 @@ import type { CommentThreadPart } from './comment-thread-types'
 import type { CommentThreadMessages } from './i18n'
 import type { CommentReplyTarget, CommentUserIdentity } from './useCommentThread'
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { findScrollContainer } from './keyboard-avoidance'
 
 const props = defineProps<{
   replyTo: CommentReplyTarget
@@ -100,16 +101,26 @@ onMounted(() => {
     && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
   const isFinePointer = typeof window !== 'undefined'
     && window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches === true
+  const isPinchZoomed = typeof window !== 'undefined'
+    && (window.visualViewport?.scale ?? 1) > 1.05
+  const nestedContainer = containerRef.value ? findScrollContainer(containerRef.value) : null
+  const shouldCoordinateWithKeyboard = !isFinePointer
+    && props.autoFocus
+    && !props.requiresLogin
+    && !isPinchZoomed
+    && nestedContainer === null
   if (props.autoReveal) {
     emit('revealConsumed')
-    containerRef.value?.scrollIntoView?.({
-      behavior: prefersReducedMotion ? 'instant' : 'smooth',
-      block: isFinePointer ? 'nearest' : 'center',
-    })
+    if (!shouldCoordinateWithKeyboard) {
+      containerRef.value?.scrollIntoView?.({
+        behavior: prefersReducedMotion ? 'instant' : 'smooth',
+        block: isFinePointer ? 'nearest' : 'center',
+      })
+    }
   }
   if (props.autoFocus && !props.requiresLogin) {
     emit('focusConsumed')
-    textareaRef.value?.focus?.(isFinePointer ? { preventScroll: true } : undefined)
+    textareaRef.value?.focus?.(isFinePointer || shouldCoordinateWithKeyboard ? { preventScroll: true } : undefined)
   }
 })
 
