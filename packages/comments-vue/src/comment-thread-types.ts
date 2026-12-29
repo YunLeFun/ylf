@@ -117,6 +117,7 @@ export interface CommentThreadSlotContext {
   email: string
   website: string
   contentMd: string
+  replyContentMd: string
   replyTo: CommentReplyTarget | null
   reportingId: string | null
   reportReason: ReportReasonCode
@@ -128,6 +129,7 @@ export interface CommentThreadSlotContext {
   refresh: UseCommentThreadReturn['refresh']
   loadMore: UseCommentThreadReturn['loadMore']
   submit: UseCommentThreadReturn['submit']
+  submitReply: UseCommentThreadReturn['submitReply']
   toggleLike: UseCommentThreadReturn['toggleLike']
   hasLiked: UseCommentThreadReturn['hasLiked']
   startReply: UseCommentThreadReturn['startReply']
@@ -141,6 +143,7 @@ export interface CommentThreadSlotContext {
   setEmail: (value: string) => void
   setWebsite: (value: string) => void
   setContentMd: (value: string) => void
+  setReplyContentMd: (value: string) => void
   setReportReason: (value: ReportReasonCode) => void
   setReportDetail: (value: string) => void
 }

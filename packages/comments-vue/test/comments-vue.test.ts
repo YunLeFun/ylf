@@ -645,12 +645,15 @@ describe('@yunlefun/comments-vue', () => {
     await wrapper.find('button[data-action="reply"]').trigger('click')
     await flushPromises()
     expect(wrapper.emitted('login')).toBeUndefined()
-    const banner = wrapper.find('[data-ylc-auth-gate="true"] .ylc-reply-banner')
+    const inlineGate = wrapper.find('[data-ylc-inline-reply="true"][data-ylc-auth-gate="true"]')
+    expect(inlineGate.exists()).toBe(true)
+    const banner = inlineGate.find('.ylc-reply-banner')
     expect(banner.exists()).toBe(true)
     expect(banner.text()).toContain('@Alice')
+    expect(wrapper.find('[data-ylc-part="composer"]:not([data-ylc-inline-reply="true"]) .ylc-reply-banner').exists()).toBe(false)
 
     await banner.find('button').trigger('click')
-    expect(wrapper.find('[data-ylc-auth-gate="true"] .ylc-reply-banner').exists()).toBe(false)
+    expect(wrapper.find('[data-ylc-inline-reply="true"]').exists()).toBe(false)
   })
 
   it('reveals auth gate on server 401 AUTH_REQUIRED, preserves draft and reply, and emits authRequired', async () => {
@@ -693,15 +696,162 @@ describe('@yunlefun/comments-vue', () => {
     await flushPromises()
 
     await wrapper.find('button[data-action="reply"]').trigger('click')
-    await wrapper.find('textarea').setValue('Draft kept on 401')
-    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+    const inlineForm = wrapper.find('form[data-ylc-inline-reply="true"]')
+    expect(inlineForm.exists()).toBe(true)
+    await inlineForm.find('textarea').setValue('Draft kept on 401')
+    await inlineForm.trigger('submit.prevent')
     await flushPromises()
 
     expect(wrapper.emitted('login')).toBeUndefined()
     expect(wrapper.emitted('authRequired')).toHaveLength(1)
-    expect(wrapper.find('[data-ylc-auth-gate="true"]').exists()).toBe(true)
-    expect(wrapper.find('[data-ylc-auth-gate="true"] .ylc-reply-banner').text()).toContain('@历史读者')
-    expect((wrapper.vm as unknown as { contentMd: string }).contentMd).toBe('Draft kept on 401')
+    const inlineGate = wrapper.find('[data-ylc-inline-reply="true"][data-ylc-auth-gate="true"]')
+    expect(inlineGate.exists()).toBe(true)
+    expect(inlineGate.find('.ylc-reply-banner').text()).toContain('@历史读者')
+    expect(wrapper.find('[data-ylc-part="composer"]:not([data-ylc-inline-reply="true"]) .ylc-reply-banner').exists()).toBe(false)
+    expect((wrapper.vm as unknown as { replyContentMd: string }).replyContentMd).toBe('Draft kept on 401')
+  })
+
+  it('renders inline reply composer under root and nested comments, keeps top composer independent, supports fallback and unstyled', async () => {
+    const createComment = vi.fn(async () => ({
+      comment: {
+        id: 'c-new',
+        threadId: 't1',
+        canonicalKey: '/inline-reply',
+        rootId: null,
+        parentId: null,
+        authorType: 'guest' as const,
+        authorDisplay: 'Tester',
+        contentHtml: '<p>Reply</p>',
+        status: 'approved' as const,
+        isPinned: false,
+        likeCount: 0,
+        createdAt: '2026-12-29T00:00:00.000Z',
+      },
+    }))
+    const resolveThread = vi.fn(async () => ({
+      spaceKey: 'blog:yunyoujun',
+      canonicalKey: '/inline-reply',
+      resolvedFromAlias: false,
+      authPolicy: 'guest_or_user' as const,
+      readonlyMode: false,
+      thread: { id: 't1', canonicalKey: '/inline-reply', title: 'Test', status: 'open' as const, approvedCount: 2, viewCount: 1, reactionCounts: {} },
+      comments: [{
+        id: 'c-root',
+        rootId: null,
+        parentId: null,
+        authorType: 'guest' as const,
+        authorDisplay: 'RootAuthor',
+        contentHtml: '<p>Root</p>',
+        status: 'approved' as const,
+        isPinned: false,
+        likeCount: 0,
+        createdAt: '2026-12-29T00:00:00.000Z',
+        children: [{
+          id: 'c-child',
+          rootId: 'c-root',
+          parentId: 'c-root',
+          authorType: 'guest' as const,
+          authorDisplay: 'ChildAuthor',
+          contentHtml: '<p>Child</p>',
+          status: 'approved' as const,
+          isPinned: false,
+          likeCount: 0,
+          createdAt: '2026-12-29T00:01:00.000Z',
+          children: [],
+        }],
+      }],
+      nextCursor: null,
+      myReactions: { thread: [], comments: {} },
+    }))
+    const client = { resolveThread, createComment } as unknown as YunleCommentsClient
+
+    const wrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/inline-reply',
+        currentUser: { displayName: '云游君' },
+      },
+    })
+    await flushPromises()
+
+    // 1. Open inline reply under root comment, toggle closed on second click
+    const rootItem = wrapper.find('[data-comment-id="c-root"]')
+    const rootReplyBtn = rootItem.find('.ylc-item-main > .ylc-body > .ylc-item-actions button[data-action="reply"]')
+    await rootReplyBtn.trigger('click')
+    await flushPromises()
+    expect(rootReplyBtn.attributes('aria-expanded')).toBe('true')
+    expect(rootItem.find('[data-ylc-inline-reply="true"]').exists()).toBe(true)
+    expect(wrapper.find('[data-ylc-part="composer"]:not([data-ylc-inline-reply="true"]) .ylc-reply-banner').exists()).toBe(false)
+
+    await rootReplyBtn.trigger('click')
+    expect(rootItem.find('[data-ylc-inline-reply="true"]').exists()).toBe(false)
+
+    // 2. Re-open inline reply under root, draft a reply, AND post a root comment from the top composer without clobbering reply draft
+    await rootReplyBtn.trigger('click')
+    const rootInline = rootItem.find('form[data-ylc-inline-reply="true"]')
+    await rootInline.find('textarea').setValue('Keep my inline draft')
+
+    const topForm = wrapper.find('form[data-ylc-part="composer"]:not([data-ylc-inline-reply="true"])')
+    await topForm.find('textarea').setValue('Root comment text')
+    await topForm.trigger('submit.prevent')
+    await flushPromises()
+    expect(createComment).toHaveBeenNthCalledWith(1, 'blog:yunyoujun', expect.objectContaining({
+      parentId: null,
+      contentMd: 'Root comment text',
+    }))
+    expect(rootItem.find('form[data-ylc-inline-reply="true"]').exists()).toBe(true)
+    expect((wrapper.vm as unknown as { replyContentMd: string }).replyContentMd).toBe('Keep my inline draft')
+
+    // 3. Submit inline reply under root comment (re-query because top submit refreshed the thread list)
+    const activeRootInline = wrapper.find('[data-comment-id="c-root"] form[data-ylc-inline-reply="true"]')
+    await activeRootInline.trigger('submit.prevent')
+    await flushPromises()
+    expect(createComment).toHaveBeenNthCalledWith(2, 'blog:yunyoujun', expect.objectContaining({
+      parentId: 'c-root',
+      contentMd: 'Keep my inline draft',
+    }))
+    expect(wrapper.find('[data-ylc-inline-reply="true"]').exists()).toBe(false)
+
+    // 4. Reply to nested child comment renders directly under that child
+    const childItem = wrapper.find('[data-comment-id="c-child"]')
+    await childItem.find('button[data-action="reply"]').trigger('click')
+    await flushPromises()
+    const childInline = childItem.find('form[data-ylc-inline-reply="true"]')
+    expect(childInline.exists()).toBe(true)
+    await childInline.find('textarea').setValue('Reply to child')
+    await childInline.trigger('submit.prevent')
+    await flushPromises()
+    expect(createComment).toHaveBeenNthCalledWith(3, 'blog:yunyoujun', expect.objectContaining({
+      parentId: 'c-child',
+      contentMd: 'Reply to child',
+    }))
+
+    // 5. Fallback to top banner when replyTo references an unmounted comment ID
+    ;(wrapper.vm as unknown as { setReplyTo: (v: { id: string, authorDisplay: string } | null) => void }).setReplyTo({
+      id: 'missing-id',
+      authorDisplay: 'Ghost',
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-ylc-inline-reply="true"]').exists()).toBe(false)
+    expect(wrapper.find('[data-ylc-part="composer"]:not([data-ylc-inline-reply="true"]) .ylc-reply-banner').text()).toContain('@Ghost')
+
+    // 6. Unstyled mode emits zero ylc-* classes even with an open inline reply
+    const unstyledWrapper = mount(CommentThread, {
+      props: {
+        client,
+        spaceKey: 'blog:yunyoujun',
+        threadKey: '/inline-reply',
+        unstyled: true,
+        currentUser: { displayName: '云游君' },
+      },
+    })
+    await flushPromises()
+    await unstyledWrapper.find('[data-comment-id="c-root"] button[data-action="reply"]').trigger('click')
+    await flushPromises()
+    expect(unstyledWrapper.find('[data-ylc-inline-reply="true"]').exists()).toBe(true)
+    expect(unstyledWrapper.html()).not.toMatch(/class="[^"]*\bylc-/)
   })
 
   it('calls onResolveUnauthorized and retries resolveThread without token on 401', async () => {
