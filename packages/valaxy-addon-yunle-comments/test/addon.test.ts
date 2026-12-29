@@ -1,4 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import {
@@ -23,8 +25,12 @@ vi.mock('valaxy', () => ({
 }))
 
 describe('valaxy-addon-yunle-comments', () => {
-  it('uses an unscoped valaxy-addon-* package name for Valaxy 1.7 getAddonRoot', () => {
-    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string }
+  it('lets Valaxy resolve the addon root and its stylesheet through the public exports', () => {
+    const require = createRequire(import.meta.url)
+    const manifest = require.resolve(`${YUNLE_COMMENTS_ADDON_NAME}/package.json`)
+    expect(manifest).toBe(fileURLToPath(new URL('../package.json', import.meta.url)))
+    expect(require.resolve(`${YUNLE_COMMENTS_ADDON_NAME}/style.css`)).toBe(fileURLToPath(new URL('../style.css', import.meta.url)))
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8')) as { name: string }
     expect(pkg.name).toBe(YUNLE_COMMENTS_ADDON_NAME)
     expect(pkg.name.startsWith('valaxy-addon-')).toBe(true)
     expect(pkg.name.startsWith('@')).toBe(false)
