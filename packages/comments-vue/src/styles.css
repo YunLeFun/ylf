@@ -1,6 +1,8 @@
 .ylc-root {
   --ylc-brand: var(--ylf-c-primary, #0078e7);
   --ylc-brand-fg: #ffffff;
+  --ylc-brand-text: var(--ylc-brand);
+  --ylc-brand-soft: color-mix(in srgb, var(--ylc-brand) 12%, transparent);
   --ylc-text: var(--ylf-c-text, #1f2937);
   --ylc-text-muted: var(--ylf-c-text-muted, #6b7280);
   --ylc-bg: var(--ylf-c-bg, #ffffff);
@@ -44,12 +46,15 @@
 }
 
 html.dark .ylc-root {
+  --ylc-brand-text: color-mix(in srgb, var(--ylc-brand) 52%, #ffffff);
+  --ylc-brand-soft: color-mix(in srgb, var(--ylc-brand) 22%, transparent);
   --ylc-text: var(--ylf-c-text, #e5e7eb);
   --ylc-text-muted: var(--ylf-c-text-muted, #9ca3af);
   --ylc-bg: var(--ylf-c-bg, #111827);
   --ylc-bg-soft: var(--ylf-c-bg-soft, #1f2937);
   --ylc-bg-input: var(--ylc-bg);
   --ylc-border: var(--ylf-c-border, rgb(255 255 255 / 0.14));
+  --ylc-border-focus: var(--ylc-brand-text);
   --ylc-shadow: 0 2px 6px rgb(0 0 0 / 0.28), 0 8px 20px rgb(0 0 0 / 0.18);
   --ylc-danger: #f87171;
   --ylc-success: #4ade80;
@@ -58,12 +63,15 @@ html.dark .ylc-root {
 
 @media (prefers-color-scheme: dark) {
   html:not(.light) .ylc-root {
+    --ylc-brand-text: color-mix(in srgb, var(--ylc-brand) 52%, #ffffff);
+    --ylc-brand-soft: color-mix(in srgb, var(--ylc-brand) 22%, transparent);
     --ylc-text: var(--ylf-c-text, #e5e7eb);
     --ylc-text-muted: var(--ylf-c-text-muted, #9ca3af);
     --ylc-bg: var(--ylf-c-bg, #111827);
     --ylc-bg-soft: var(--ylf-c-bg-soft, #1f2937);
     --ylc-bg-input: var(--ylc-bg);
     --ylc-border: var(--ylf-c-border, rgb(255 255 255 / 0.14));
+    --ylc-border-focus: var(--ylc-brand-text);
     --ylc-shadow: 0 2px 6px rgb(0 0 0 / 0.28), 0 8px 20px rgb(0 0 0 / 0.18);
     --ylc-danger: #f87171;
     --ylc-success: #4ade80;
@@ -94,10 +102,11 @@ html.dark .ylc-root {
   align-items: center;
   padding: 0.1rem 0.5rem;
   border-radius: var(--ylc-radius-pill);
-  background: color-mix(in srgb, var(--ylc-brand) 12%, transparent);
-  color: var(--ylc-brand);
+  background: var(--ylc-brand-soft);
+  color: var(--ylc-brand-text);
   font-size: 0.75rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .ylc-powered {
@@ -204,8 +213,9 @@ html.dark .ylc-powered-brand:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--ylc-brand) 16%, transparent);
-  color: var(--ylc-brand);
+  background: var(--ylc-brand-soft);
+  color: var(--ylc-brand-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ylc-brand-text) 20%, transparent);
   font-size: 0.75rem;
   font-weight: 600;
 }
@@ -431,12 +441,7 @@ html.dark .ylc-powered-brand:hover {
 
 .ylc-root .ylc-btn--ghost:hover,
 .ylc-root .ylc-btn--ghost.ylc-is-active {
-  color: #2563eb;
-}
-
-html.dark .ylc-root .ylc-btn--ghost:hover,
-html.dark .ylc-root .ylc-btn--ghost.ylc-is-active {
-  color: #60a5fa;
+  color: var(--ylc-brand-text);
 }
 
 .ylc-notice {
@@ -498,8 +503,9 @@ html.dark .ylc-root .ylc-btn--ghost.ylc-is-active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--ylc-brand) 16%, transparent);
-  color: var(--ylc-brand);
+  background: var(--ylc-brand-soft);
+  color: var(--ylc-brand-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ylc-brand-text) 20%, transparent);
   font-size: 0.875rem;
   font-weight: 600;
 }
@@ -540,8 +546,8 @@ html.dark .ylc-root .ylc-btn--ghost.ylc-is-active {
   align-items: center;
   padding: 0.08rem 0.42rem;
   border-radius: 0.3rem;
-  background: color-mix(in srgb, var(--ylc-brand) 12%, transparent);
-  color: var(--ylc-brand);
+  background: var(--ylc-brand-soft);
+  color: var(--ylc-brand-text);
   font-size: 0.7rem;
   font-weight: 500;
 }
@@ -567,14 +573,18 @@ html.dark .ylc-root .ylc-btn--ghost.ylc-is-active {
   font-size: 0.75rem;
 }
 
+.ylc-time {
+  font-variant-numeric: tabular-nums;
+}
+
 .ylc-content p {
   margin: 0.25rem 0;
-  line-height: 1.6;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 
 .ylc-content a {
-  color: var(--ylc-brand);
+  color: var(--ylc-brand-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -680,7 +690,7 @@ html.dark .ylc-root .ylc-btn--ghost.ylc-is-active {
 
 .ylc-root .ylc-action-report {
   margin-left: auto;
-  opacity: 0.7;
+  opacity: 0.78;
 }
 
 .ylc-root .ylc-action-report:hover,
@@ -813,9 +823,9 @@ html.dark .ylc-root .ylc-btn--ghost.ylc-is-active {
 }
 
 .ylc-root .ylc-tab.ylc-is-active {
-  border-color: var(--ylc-brand);
-  background: color-mix(in srgb, var(--ylc-brand) 12%, transparent);
-  color: var(--ylc-brand);
+  border-color: var(--ylc-brand-text);
+  background: var(--ylc-brand-soft);
+  color: var(--ylc-brand-text);
 }
 
 .ylc-admin-card {
@@ -853,7 +863,7 @@ html.dark .ylc-root .ylc-btn--ghost.ylc-is-active {
 }
 
 .ylc-admin-link {
-  color: var(--ylc-brand);
+  color: var(--ylc-brand-text);
   font-size: 0.75rem;
   text-decoration: none;
 }
