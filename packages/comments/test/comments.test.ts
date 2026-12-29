@@ -90,4 +90,34 @@ describe('@yunlefun/comments', () => {
 
     expect(authHeaders).toEqual([null, 'Bearer override-tok', 'Bearer default-tok'])
   })
+
+  it('never invokes fetchImpl with the client instance as receiver', async () => {
+    const strictFetch = function (this: unknown, _input: RequestInfo | URL, _init?: RequestInit) {
+      if (this !== undefined && this !== globalThis)
+        throw new TypeError('Illegal invocation')
+      return Promise.resolve(new Response(JSON.stringify({ spaceKey: 'blog:yunyoujun', items: [] }), { status: 200 }))
+    } as unknown as typeof fetch
+
+    const client = new YunleCommentsClient({
+      baseUrl: 'https://api.yunle.fun',
+      fetchImpl: strictFetch,
+    })
+    await expect(client.getThreadSummaries('blog:yunyoujun', ['/about'])).resolves.toEqual({
+      spaceKey: 'blog:yunyoujun',
+      items: [],
+    })
+
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = strictFetch
+    try {
+      const defaultClient = new YunleCommentsClient({ baseUrl: 'https://api.yunle.fun' })
+      await expect(defaultClient.getThreadSummaries('blog:yunyoujun', ['/about'])).resolves.toEqual({
+        spaceKey: 'blog:yunyoujun',
+        items: [],
+      })
+    }
+    finally {
+      globalThis.fetch = originalFetch
+    }
+  })
 })

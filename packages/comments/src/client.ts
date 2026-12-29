@@ -46,12 +46,12 @@ function generateIdempotencyKey(): string {
 export class YunleCommentsClient {
   private readonly baseUrl: string
   private readonly getAccessToken?: YunleCommentsClientOptions['getAccessToken']
-  private readonly fetchImpl: typeof fetch
+  private readonly fetchImpl?: typeof fetch
 
   constructor(options: YunleCommentsClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? 'https://api.yunle.fun').replace(/\/+$/, '')
     this.getAccessToken = options.getAccessToken
-    this.fetchImpl = options.fetchImpl ?? fetch
+    this.fetchImpl = options.fetchImpl
   }
 
   private async request<T>(
@@ -70,11 +70,15 @@ export class YunleCommentsClient {
     if (token && !headers.has('Authorization'))
       headers.set('Authorization', `Bearer ${token}`)
 
-    const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
+    const fetchImpl = this.fetchImpl
+    const requestInit: RequestInit = {
       ...init,
       headers,
       signal: signal ?? init.signal,
-    })
+    }
+    const res = fetchImpl
+      ? await fetchImpl(`${this.baseUrl}${path}`, requestInit)
+      : await globalThis.fetch(`${this.baseUrl}${path}`, requestInit)
 
     const text = await res.text()
     let data: unknown = null
