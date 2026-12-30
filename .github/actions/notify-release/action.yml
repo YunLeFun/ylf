@@ -1,0 +1,116 @@
+name: Notify Release Webhook
+description: Send an HMAC-SHA256 signed product release notification event (e.g. to el-bot QQ release relay) with fail-soft defaults and retry protection.
+
+inputs:
+  product:
+    description: Product identifier (lowercase kebab-case, e.g. todo, pad)
+    required: true
+  product-name:
+    description: Optional display name (e.g. 云待办)
+    required: false
+    default: ''
+  platform:
+    description: Target platform (android | ios | macos | windows | web | linux | cli | npm | server)
+    required: true
+  version:
+    description: Optional explicit version string (derived from tag when omitted)
+    required: false
+    default: ''
+  tag:
+    description: Optional Git release tag (e.g. v0.1.14, web-v0.1.14, windows-v0.3.8)
+    required: false
+    default: ''
+  build:
+    description: Optional build number (e.g. iOS/macOS CURRENT_PROJECT_VERSION)
+    required: false
+    default: ''
+  repo:
+    description: GitHub repository slug
+    required: false
+    default: ${{ github.repository }}
+  channel:
+    description: Release channel (e.g. stable, testflight, beta)
+    required: false
+    default: stable
+  prerelease:
+    description: Prerelease flag (auto | true | false)
+    required: false
+    default: auto
+  notes:
+    description: Inline release notes text
+    required: false
+    default: ''
+  notes-file:
+    description: Optional path to a Markdown/plain-text release notes file (preferred over inline notes)
+    required: false
+    default: ''
+  download-url:
+    description: Optional HTTPS download/landing URL for the product
+    required: false
+    default: ''
+  event-id:
+    description: Optional deterministic idempotency event ID
+    required: false
+    default: ''
+  webhook-url:
+    description: Release webhook HTTPS URL (falls back to RELEASE_NOTIFY_URL env var)
+    required: false
+    default: ''
+  webhook-secret:
+    description: HMAC-SHA256 shared secret (falls back to RELEASE_NOTIFY_SECRET env var)
+    required: false
+    default: ''
+  timeout-ms:
+    description: Per-attempt HTTP timeout in milliseconds
+    required: false
+    default: '10000'
+  max-retries:
+    description: Maximum retry attempts on transient network/408/429/5xx failures
+    required: false
+    default: '3'
+  fail-on-error:
+    description: Fail the workflow step when notification delivery fails (defaults to fail-soft false)
+    required: false
+    default: 'false'
+  dry-run:
+    description: Build and log the sanitized event summary without sending an HTTP request
+    required: false
+    default: 'false'
+
+outputs:
+  status:
+    description: Delivery status (sent | duplicate | ignored | skipped | dry-run | failed)
+    value: ${{ steps.run.outputs.status }}
+  event_id:
+    description: Deterministic event ID generated or supplied for this notification
+    value: ${{ steps.run.outputs.event_id }}
+
+runs:
+  using: composite
+  steps:
+    - name: Send release notification
+      id: run
+      shell: bash
+      env:
+        INPUT_PRODUCT: ${{ inputs.product }}
+        INPUT_PRODUCT_NAME: ${{ inputs.product-name }}
+        INPUT_PLATFORM: ${{ inputs.platform }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_TAG: ${{ inputs.tag }}
+        INPUT_BUILD: ${{ inputs.build }}
+        INPUT_REPO: ${{ inputs.repo }}
+        INPUT_CHANNEL: ${{ inputs.channel }}
+        INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        INPUT_NOTES: ${{ inputs.notes }}
+        INPUT_NOTES_FILE: ${{ inputs.notes-file }}
+        INPUT_DOWNLOAD_URL: ${{ inputs.download-url }}
+        INPUT_EVENT_ID: ${{ inputs.event-id }}
+        INPUT_WEBHOOK_URL: ${{ inputs.webhook-url }}
+        INPUT_WEBHOOK_SECRET: ${{ inputs.webhook-secret }}
+        INPUT_TIMEOUT_MS: ${{ inputs.timeout-ms }}
+        INPUT_MAX_RETRIES: ${{ inputs.max-retries }}
+        INPUT_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+        INPUT_DRY_RUN: ${{ inputs.dry-run }}
+      run: |
+        set -euo pipefail
+        node "${GITHUB_ACTION_PATH}/notify-release.mjs"
