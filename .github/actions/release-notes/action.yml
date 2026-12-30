@@ -1,5 +1,5 @@
 name: Resolve and Merge Release Notes
-description: Read-only multi-platform release notes resolver from a single CHANGELOG.md (with git commit fallback) and managed release body merger.
+description: Read-only multi-platform release notes resolver from a single CHANGELOG.md (with configurable missing-changelog policy) and managed release body merger.
 
 inputs:
   command:
@@ -30,6 +30,10 @@ inputs:
     description: 'Output format: markdown | plain'
     required: false
     default: markdown
+  missing-changelog:
+    description: 'Behavior when CHANGELOG.md lacks a valid curated section: git-log | fallback | error (empty uses .github/release-notes.json or defaults to git-log)'
+    required: false
+    default: ''
   changelog:
     description: Path to CHANGELOG.md (relative to cwd)
     required: false
@@ -100,6 +104,7 @@ runs:
         INPUT_BUILD: ${{ inputs.build }}
         INPUT_REF: ${{ inputs.ref }}
         INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_MISSING_CHANGELOG: ${{ inputs.missing-changelog }}
         INPUT_CHANGELOG: ${{ inputs.changelog }}
         INPUT_CONFIG: ${{ inputs.config }}
         INPUT_CWD: ${{ inputs.cwd }}
@@ -123,6 +128,9 @@ runs:
               --cwd "${INPUT_CWD}"
               --github-output "${GITHUB_OUTPUT}"
             )
+            if [ -n "${INPUT_MISSING_CHANGELOG}" ]; then
+              ARGS+=(--missing-changelog "${INPUT_MISSING_CHANGELOG}")
+            fi
             if [ -n "${INPUT_TAG}" ]; then
               ARGS+=(--tag "${INPUT_TAG}")
             fi

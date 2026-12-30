@@ -3,10 +3,20 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import {
-  collectPlatformCommits,
+  collectPlatformRawCommits,
   DEFAULT_FALLBACK_BULLET,
+  DRAFT_MARKER_RE,
+  extractAppleVersionBuild,
+  extractPlatformsFromText,
   findPreviousPlatformTag,
+  formatCommitSubjectToBullet,
+  hasStandaloneAndroidTag,
+  headingContainsPlatformTag,
+  headingContainsToken,
+  headingMatchesPlatformVersion,
   loadReleaseNotesConfig,
+  normalizeComparableVersion,
+  scanLineStrippingComments,
 } from './release-notes.mjs'
 
 const SUPPORTED_TARGETS = [
@@ -17,6 +27,30 @@ const SUPPORTED_TARGETS = [
   'apple',
   'web',
 ]
+
+const DRAFT_MARKER_COMMENT = '<!-- TODO: curate-release-notes -->'
+
+const VALUE_FLAGS = new Set([
+  'platform',
+  'version',
+  'version-code',
+  'ios-build',
+  'macos-build',
+  'macos-tag',
+  'date',
+  'config',
+  'cwd',
+  'notes-file',
+  'prev-ref',
+])
+
+const BOOL_FLAGS = new Set([
+  'dry-run',
+  'json',
+  'keep-build',
+  'replace',
+  'allow-shared-replace',
+])
 
 function formatTodayDate() {
   const now = new Date()
@@ -51,7 +85,7 @@ export function buildChangelogHeading(options) {
   if (platform === 'windows')
     return `Windows windows-v${version} (${date})`
   if (platform === 'web')
-    return `Web web-v${version} (${date})`
+    return `web-v${version} (${date})`
   throw new Error(`Unsupported platform: ${platform}`)
 }
 
@@ -81,44 +115,263 @@ export function mergeAppleBullets(iosBullets, macosBullets) {
   return merged
 }
 
-export function upsertChangelogSection(markdown, heading, bullets, options = {}) {
-  const normalized = String(markdown ?? '# 更新日志\n').replace(/\r\n?/g, '\n')
+export function parseCuratedNotes(rawText) {
+  const normalized = String(rawText ?? '').replace(/\r\n?/g, '\n')
+  if (DRAFT_MARKER_RE.test(normalized) || /<!--\s*TODO\b/i.test(normalized))
+    throw new Error('Curated notes must not contain unresolved TODO markers.')
+
+  const lines = normalized.split('\n')
+  const commentState = {
+    inComment: false,
+    commentBuffer: '',
+  }
+  const bullets = []
+  const seen = new Set()
+
+  for (const line of lines) {
+    const { visible } = scanLineStrippingComments(line, commentState)
+    const trimmed = visible.trim()
+    if (!trimmed)
+      continue
+    if (/^#{1,6}\s+/.test(trimmed))
+      continue
+    const stripped = trimmed.replace(/^[-*+•]\s+/, '').trim()
+    if (!stripped)
+      continue
+    if (/^[-*+•]+$/.test(stripped))
+      continue
+    if (seen.has(stripped))
+      continue
+    seen.add(stripped)
+    bullets.push(stripped)
+  }
+
+  if (commentState.inComment)
+    throw new Error('Unterminated HTML comment in curated notes.')
+
+  if (bullets.length === 0)
+    throw new Error('Curated notes must contain at least one non-empty release note bullet.')
+
+  return bullets
+}
+
+function readNotesFile(notesFile, cwd) {
+  if (notesFile === '-')
+    return readFileSync(0, 'utf8')
+  const absPath = path.resolve(cwd, notesFile)
+  if (!existsSync(absPath))
+    throw new Error(`Notes file not found: ${absPath}`)
+  return readFileSync(absPath, 'utf8')
+}
+
+function parseSectionRanges(lines) {
+  const sections = []
+  let current = null
+  const commentState = {
+    inComment: false,
+    commentBuffer: '',
+  }
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const { visible, completedComments } = scanLineStrippingComments(lines[i], commentState)
+    const commentHasDraft = completedComments.some(comment => /<!--\s*TODO\b/i.test(comment))
+    const headingMatch = /^##\s+(\S.*)$/.exec(visible)
+    if (headingMatch) {
+      if (current) {
+        current.endLine = i
+        sections.push(current)
+      }
+      current = {
+        heading: headingMatch[1].trim(),
+        startLine: i,
+        endLine: lines.length,
+        hasDraftMarker: commentHasDraft,
+      }
+      continue
+    }
+    if (current && commentHasDraft)
+      current.hasDraftMarker = true
+  }
+  if (commentState.inComment)
+    throw new Error('Unterminated HTML comment in CHANGELOG.md')
+  if (current) {
+    current.endLine = lines.length
+    sections.push(current)
+  }
+  return sections
+}
+
+function isSharedHeadingForTarget(heading, platform) {
+  const mentioned = extractPlatformsFromText(heading)
+  if (hasStandaloneAndroidTag(heading))
+    mentioned.add('android')
+  if (platform === 'apple') {
+    for (const item of mentioned) {
+      if (item !== 'ios' && item !== 'macos')
+        return true
+    }
+    return false
+  }
+  for (const item of mentioned) {
+    if (item !== platform)
+      return true
+  }
+  return false
+}
+
+function matchesReleaseIdentity(heading, identity) {
+  if (!identity)
+    return false
+  const { platform, version, tag, iosBuild, macosBuild, macosTag } = identity
+  if (platform === 'android') {
+    return (version && headingContainsPlatformTag(heading, `v${version}`, 'android'))
+      || headingMatchesPlatformVersion(heading, { platform: 'android', version })
+  }
+  if (platform === 'windows') {
+    return (version && headingContainsToken(heading, `windows-v${version}`))
+      || headingMatchesPlatformVersion(heading, { platform: 'windows', version })
+  }
+  if (platform === 'web') {
+    return (tag && headingContainsToken(heading, tag))
+      || (version && headingContainsToken(heading, `web-v${version}`))
+      || headingMatchesPlatformVersion(heading, { platform: 'web', version })
+  }
+  if (platform === 'ios') {
+    return headingMatchesPlatformVersion(heading, {
+      platform: 'ios',
+      version,
+      build: String(iosBuild),
+    })
+  }
+  if (platform === 'macos') {
+    if (macosTag && headingContainsToken(heading, macosTag)) {
+      const found = extractAppleVersionBuild(heading, 'macos')
+      if (found) {
+        return found.build === String(macosBuild)
+          && normalizeComparableVersion(found.version, 'macos') === normalizeComparableVersion(version, 'macos')
+      }
+      return true
+    }
+    return headingMatchesPlatformVersion(heading, {
+      platform: 'macos',
+      version,
+      build: String(macosBuild),
+    })
+  }
+  if (platform === 'apple') {
+    const iosMatch = headingMatchesPlatformVersion(heading, {
+      platform: 'ios',
+      version,
+      build: String(iosBuild),
+    })
+    const macMatch = headingMatchesPlatformVersion(heading, {
+      platform: 'macos',
+      version,
+      build: String(macosBuild),
+    })
+    const macTagMatch = Boolean(macosTag && headingContainsToken(heading, macosTag))
+    const foundMac = extractAppleVersionBuild(heading, 'macos')
+    const macCompatible = macMatch || (macTagMatch && (!foundMac || (
+      foundMac.build === String(macosBuild)
+      && normalizeComparableVersion(foundMac.version, 'macos') === normalizeComparableVersion(version, 'macos')
+    )))
+    return iosMatch && macCompatible
+  }
+  return false
+}
+
+function findMatchingSectionRange(lines, heading, options = {}) {
+  const sections = parseSectionRanges(lines)
+  const exactPattern = new RegExp(`^${escapeRegExp(heading)}\\s*$`)
+  const identity = options.identity
+
+  if (identity) {
+    for (const section of sections) {
+      if (exactPattern.test(section.heading) || matchesReleaseIdentity(section.heading, identity))
+        return section
+    }
+    return null
+  }
+
   const matchPrefix = options.matchPrefix
     ? String(options.matchPrefix)
     : heading
-  const fallbackBullet = options.fallbackBullet ?? DEFAULT_FALLBACK_BULLET
+  const matchPattern = new RegExp(`^${escapeRegExp(matchPrefix)}(?![A-Za-z0-9._-])`)
+  for (const section of sections) {
+    if (exactPattern.test(section.heading) || matchPattern.test(section.heading))
+      return section
+  }
+  return null
+}
+
+function hasDraftSectionForIdentity(markdown, identity) {
+  const lines = String(markdown ?? '').replace(/\r\n?/g, '\n').split('\n')
+  const sections = parseSectionRanges(lines)
+  return sections.some(section => section.hasDraftMarker && matchesReleaseIdentity(section.heading, identity))
+}
+
+function buildSectionBlock(heading, bullets, { draft = false, fallbackBullet = DEFAULT_FALLBACK_BULLET } = {}) {
   const items = bullets.length > 0
     ? bullets
     : [fallbackBullet]
-  const sectionBlock = `## ${heading}\n\n${items.map(item => `- ${item}`).join('\n')}`
+  const parts = [`## ${heading}`]
+  if (draft)
+    parts.push(DRAFT_MARKER_COMMENT)
+  parts.push(items.map(item => `- ${item}`).join('\n'))
+  return parts.join('\n\n')
+}
 
+function upsertChangelogSectionWithMeta(markdown, heading, bullets, options = {}) {
+  const normalized = String(markdown ?? '# 更新日志\n').replace(/\r\n?/g, '\n')
   const lines = normalized.split('\n')
-  const matchPattern = new RegExp(`^##\\s+${escapeRegExp(matchPrefix)}(?:\\b|\\s|·|$)`)
-  const exactPattern = new RegExp(`^##\\s+${escapeRegExp(heading)}\\s*$`)
+  const draft = Boolean(options.draft)
+  const replace = Boolean(options.replace)
+  const allowSharedReplace = Boolean(options.allowSharedReplace)
+  const platform = options.identity?.platform ?? null
+  const sectionBlock = buildSectionBlock(heading, bullets, {
+    draft,
+    fallbackBullet: options.fallbackBullet ?? DEFAULT_FALLBACK_BULLET,
+  })
 
-  let replaceStart = -1
-  for (let i = 0; i < lines.length; i += 1) {
-    if (exactPattern.test(lines[i]) || matchPattern.test(lines[i])) {
-      replaceStart = i
-      break
+  const existing = findMatchingSectionRange(lines, heading, options)
+  if (existing) {
+    if (platform && isSharedHeadingForTarget(existing.heading, platform) && !allowSharedReplace) {
+      throw new Error(
+        `Refusing to overwrite shared multi-platform CHANGELOG section "## ${existing.heading}" for ${platform}. Edit CHANGELOG.md manually or pass --allow-shared-replace.`,
+      )
     }
-  }
-
-  if (replaceStart !== -1) {
-    let replaceEnd = lines.length
-    for (let i = replaceStart + 1; i < lines.length; i += 1) {
-      if (/^##\s+/.test(lines[i])) {
-        replaceEnd = i
-        break
+    if (!existing.hasDraftMarker && draft && !replace) {
+      const preservedBullets = []
+      const innerCommentState = {
+        inComment: false,
+        commentBuffer: '',
+      }
+      for (let i = existing.startLine + 1; i < existing.endLine; i += 1) {
+        const { visible } = scanLineStrippingComments(lines[i], innerCommentState)
+        const bulletMatch = /^\s*[-*]\s+(\S.*)$/.exec(visible)
+        if (bulletMatch)
+          preservedBullets.push(bulletMatch[1].trim())
+      }
+      return {
+        content: normalized.endsWith('\n')
+          ? normalized
+          : `${normalized}\n`,
+        preservedCurated: true,
+        matchedHeading: existing.heading,
+        preservedBullets,
       }
     }
-    const before = lines.slice(0, replaceStart).join('\n').trimEnd()
-    const after = lines.slice(replaceEnd).join('\n').trimStart()
-    return [
-      before,
-      sectionBlock,
-      after,
-    ].filter(Boolean).join('\n\n').concat('\n')
+    const before = lines.slice(0, existing.startLine).join('\n').trimEnd()
+    const after = lines.slice(existing.endLine).join('\n').trimStart()
+    return {
+      content: [
+        before,
+        sectionBlock,
+        after,
+      ].filter(Boolean).join('\n\n').concat('\n'),
+      preservedCurated: false,
+      matchedHeading: existing.heading,
+    }
   }
 
   // Insert right after `# 更新日志` heading and any leading HTML comment block.
@@ -138,11 +391,19 @@ export function upsertChangelogSection(markdown, heading, bullets, options = {})
 
   const head = lines.slice(0, insertIndex).join('\n').trimEnd()
   const tail = lines.slice(insertIndex).join('\n').trimStart()
-  return [
-    head || '# 更新日志',
-    sectionBlock,
-    tail,
-  ].filter(Boolean).join('\n\n').concat('\n')
+  return {
+    content: [
+      head || '# 更新日志',
+      sectionBlock,
+      tail,
+    ].filter(Boolean).join('\n\n').concat('\n'),
+    preservedCurated: false,
+    matchedHeading: null,
+  }
+}
+
+export function upsertChangelogSection(markdown, heading, bullets, options = {}) {
+  return upsertChangelogSectionWithMeta(markdown, heading, bullets, options).content
 }
 
 export function readAndroidVersion(content) {
@@ -208,6 +469,33 @@ function validateSemver(version, allowFourParts = false) {
     throw new Error(`Invalid version "${version}"`)
 }
 
+function extractBulletsFromRawCommits(rawCommits, config) {
+  const bullets = []
+  const seen = new Set()
+  for (const commit of rawCommits) {
+    const bullet = formatCommitSubjectToBullet(commit.subject, config)
+    if (!bullet || seen.has(bullet))
+      continue
+    seen.add(bullet)
+    bullets.push(bullet)
+  }
+  return bullets
+}
+
+function dedupeRawCommits(lists) {
+  const result = []
+  const seen = new Set()
+  for (const list of lists) {
+    for (const commit of list) {
+      if (seen.has(commit.sha))
+        continue
+      seen.add(commit.sha)
+      result.push(commit)
+    }
+  }
+  return result
+}
+
 export function prepareRelease(options) {
   const platform = String(options.platform ?? '').trim().toLowerCase()
   if (!SUPPORTED_TARGETS.includes(platform))
@@ -217,16 +505,43 @@ export function prepareRelease(options) {
   const config = options.config ?? loadReleaseNotesConfig(cwd, options.configPath)
   const date = options.date ?? formatTodayDate()
   const dryRun = Boolean(options.dryRun)
+  const replace = Boolean(options.replace)
+  const allowSharedReplace = Boolean(options.allowSharedReplace)
+  const keepBuild = Boolean(options.keepBuild)
+  const explicitPrevRef = String(options.prevRef ?? '').trim() || null
   const changelogRelPath = config.changelog
   const changelogPath = path.resolve(cwd, changelogRelPath)
+
+  // Validate curated notes BEFORE reading/mutating any target files.
+  let curatedNotes = null
+  if (options.notesFile !== undefined) {
+    if (!String(options.notesFile).trim())
+      throw new Error('--notes-file must not be empty')
+    curatedNotes = parseCuratedNotes(readNotesFile(options.notesFile, cwd))
+  }
+  else if (Array.isArray(options.notes)) {
+    curatedNotes = parseCuratedNotes(options.notes.join('\n'))
+  }
+  else if (options.notes !== undefined) {
+    curatedNotes = parseCuratedNotes(options.notes)
+  }
+
+  const mode = curatedNotes
+    ? 'curated'
+    : 'draft'
   const prevChangelog = existsSync(changelogPath)
     ? readFileSync(changelogPath, 'utf8')
     : '# 更新日志\n'
 
   const fileChanges = []
   let heading = ''
-  let matchPrefix = ''
+  let identity = null
   let bullets = []
+  let commits = []
+  let prevRef = null
+  let headSha = null
+  let truncated = false
+  let historyError = null
   /** @type {Record<string, unknown>} */
   let summary = {}
   let nextSteps = []
@@ -253,40 +568,63 @@ export function prepareRelease(options) {
       versionCode: nextCode,
       versionName: version,
     })
-    fileChanges.push({
-      path: gradleRelPath,
-      absPath: gradlePath,
-      content: nextGradle,
-    })
+    if (nextGradle !== gradleContent) {
+      fileChanges.push({
+        path: gradleRelPath,
+        absPath: gradlePath,
+        content: nextGradle,
+      })
+    }
 
-    const prevTag = findPreviousPlatformTag('android', {
+    const resolvedPrev = explicitPrevRef ?? findPreviousPlatformTag('android', {
       currentTag: `v${version}`,
       cwd,
       config,
     })
-    bullets = collectPlatformCommits({
+    const raw = collectPlatformRawCommits({
       platform: 'android',
-      prevTag,
+      prevRef: resolvedPrev,
       cwd,
       config,
     })
+    if (explicitPrevRef && raw.error)
+      throw new Error(`Invalid --prev-ref "${explicitPrevRef}": ${raw.error}`)
+    if (raw.error)
+      historyError = raw.error
+
+    commits = raw.commits
+    prevRef = raw.prevRef
+    headSha = raw.headSha
+    truncated = raw.truncated
+    bullets = curatedNotes ?? extractBulletsFromRawCommits(raw.commits, config)
     heading = buildChangelogHeading({
       platform: 'android',
       version,
       date,
     })
-    matchPrefix = `Android v${version}`
+    identity = {
+      platform: 'android',
+      version,
+      tag: `v${version}`,
+    }
     summary = {
       platform,
       version,
       versionCode: nextCode,
-      prevTag,
+      prevTag: resolvedPrev,
     }
-    nextSteps = [
-      `审阅并按需润色 ${changelogRelPath} 中的更新说明`,
-      `git add ${changelogRelPath} ${gradleRelPath} && git commit -m "chore(android): prepare v${version}"`,
-      `git tag v${version} && git push origin main v${version}`,
-    ]
+    nextSteps = mode === 'draft'
+      ? [
+          `审阅并润色 ${changelogRelPath} 中的草稿条目为面向用户的简体中文，并移除 ${DRAFT_MARKER_COMMENT}`,
+          `node ../ylf/.github/actions/release-notes/release-notes.mjs resolve --platform android --tag v${version} --missing-changelog error --json`,
+          `git add ${changelogRelPath} ${gradleRelPath} && git commit -m "chore(android): prepare v${version}"`,
+          `git tag v${version} && git push origin main v${version}`,
+        ]
+      : [
+          `node ../ylf/.github/actions/release-notes/release-notes.mjs resolve --platform android --tag v${version} --missing-changelog error --json`,
+          `git add ${changelogRelPath} ${gradleRelPath} && git commit -m "chore(android): prepare v${version}"`,
+          `git tag v${version} && git push origin main v${version}`,
+        ]
   }
   else if (platform === 'windows') {
     const version = String(options.version ?? '').trim()
@@ -294,33 +632,54 @@ export function prepareRelease(options) {
       throw new Error('--version <X.Y.Z> is required for windows')
     validateSemver(version, true)
 
-    const prevTag = findPreviousPlatformTag('windows', {
+    const resolvedPrev = explicitPrevRef ?? findPreviousPlatformTag('windows', {
       currentTag: `windows-v${version}`,
       cwd,
       config,
     })
-    bullets = collectPlatformCommits({
+    const raw = collectPlatformRawCommits({
       platform: 'windows',
-      prevTag,
+      prevRef: resolvedPrev,
       cwd,
       config,
     })
+    if (explicitPrevRef && raw.error)
+      throw new Error(`Invalid --prev-ref "${explicitPrevRef}": ${raw.error}`)
+    if (raw.error)
+      historyError = raw.error
+
+    commits = raw.commits
+    prevRef = raw.prevRef
+    headSha = raw.headSha
+    truncated = raw.truncated
+    bullets = curatedNotes ?? extractBulletsFromRawCommits(raw.commits, config)
     heading = buildChangelogHeading({
       platform: 'windows',
       version,
       date,
     })
-    matchPrefix = `Windows windows-v${version}`
+    identity = {
+      platform: 'windows',
+      version,
+      tag: `windows-v${version}`,
+    }
     summary = {
       platform,
       version,
-      prevTag,
+      prevTag: resolvedPrev,
     }
-    nextSteps = [
-      `审阅并按需润色 ${changelogRelPath} 中的更新说明`,
-      `git add ${changelogRelPath} && git commit -m "chore(windows): prepare windows-v${version}"`,
-      `git tag windows-v${version} && git push origin main windows-v${version}`,
-    ]
+    nextSteps = mode === 'draft'
+      ? [
+          `审阅并润色 ${changelogRelPath} 中的草稿条目为面向用户的简体中文，并移除 ${DRAFT_MARKER_COMMENT}`,
+          `node ../ylf/.github/actions/release-notes/release-notes.mjs resolve --platform windows --tag windows-v${version} --version ${version} --missing-changelog error --json`,
+          `git add ${changelogRelPath} && git commit -m "chore(windows): prepare windows-v${version}"`,
+          `git tag windows-v${version} && git push origin main windows-v${version}`,
+        ]
+      : [
+          `node ../ylf/.github/actions/release-notes/release-notes.mjs resolve --platform windows --tag windows-v${version} --version ${version} --missing-changelog error --json`,
+          `git add ${changelogRelPath} && git commit -m "chore(windows): prepare windows-v${version}"`,
+          `git tag windows-v${version} && git push origin main windows-v${version}`,
+        ]
   }
   else if (platform === 'web') {
     const version = String(options.version ?? '').trim()
@@ -328,33 +687,54 @@ export function prepareRelease(options) {
       throw new Error('--version <X.Y.Z> is required for web')
     validateSemver(version)
 
-    const prevTag = findPreviousPlatformTag('web', {
+    const resolvedPrev = explicitPrevRef ?? findPreviousPlatformTag('web', {
       currentTag: `web-v${version}`,
       cwd,
       config,
     })
-    bullets = collectPlatformCommits({
+    const raw = collectPlatformRawCommits({
       platform: 'web',
-      prevTag,
+      prevRef: resolvedPrev,
       cwd,
       config,
     })
+    if (explicitPrevRef && raw.error)
+      throw new Error(`Invalid --prev-ref "${explicitPrevRef}": ${raw.error}`)
+    if (raw.error)
+      historyError = raw.error
+
+    commits = raw.commits
+    prevRef = raw.prevRef
+    headSha = raw.headSha
+    truncated = raw.truncated
+    bullets = curatedNotes ?? extractBulletsFromRawCommits(raw.commits, config)
     heading = buildChangelogHeading({
       platform: 'web',
       version,
       date,
     })
-    matchPrefix = `Web web-v${version}`
+    identity = {
+      platform: 'web',
+      version,
+      tag: `web-v${version}`,
+    }
     summary = {
       platform,
       version,
-      prevTag,
+      prevTag: resolvedPrev,
     }
-    nextSteps = [
-      `审阅并按需润色 ${changelogRelPath} 中的更新说明`,
-      `git add ${changelogRelPath} && git commit -m "chore(web): prepare web-v${version}"`,
-      `git tag web-v${version} && git push origin main web-v${version}`,
-    ]
+    nextSteps = mode === 'draft'
+      ? [
+          `审阅并润色 ${changelogRelPath} 中的草稿条目为面向用户的简体中文，并移除 ${DRAFT_MARKER_COMMENT}`,
+          `node ../ylf/.github/actions/release-notes/release-notes.mjs resolve --platform web --tag web-v${version} --missing-changelog error --json`,
+          `git add ${changelogRelPath} && git commit -m "chore(web): prepare web-v${version}"`,
+          `git tag web-v${version} && git push origin main web-v${version}`,
+        ]
+      : [
+          `node ../ylf/.github/actions/release-notes/release-notes.mjs resolve --platform web --tag web-v${version} --missing-changelog error --json`,
+          `git add ${changelogRelPath} && git commit -m "chore(web): prepare web-v${version}"`,
+          `git tag web-v${version} && git push origin main web-v${version}`,
+        ]
   }
   else {
     const iosRelPath = config.versionFiles.iosProject
@@ -370,14 +750,32 @@ export function prepareRelease(options) {
     const currentMacos = readAppleProjectVersion(macosContent)
 
     const version = String(options.version ?? currentIos.version).trim()
+    const macosTag = String(options.macosTag ?? '').trim()
+    if (macosTag && !/^macos-v\d+\.\d+\.\d+$/.test(macosTag))
+      throw new Error(`Invalid --macos-tag "${macosTag}" (expected macos-vX.Y.Z)`)
+
+    const existingDraftIdentity = {
+      platform,
+      version,
+      iosBuild: currentIos.build,
+      macosBuild: currentMacos.build,
+      macosTag,
+    }
+    const autoKeepCurrentBuilds = Boolean(
+      curatedNotes
+      && options.iosBuild === undefined
+      && options.macosBuild === undefined
+      && hasDraftSectionForIdentity(prevChangelog, existingDraftIdentity),
+    )
+
     const iosBuild = options.iosBuild !== undefined
       ? Number.parseInt(String(options.iosBuild), 10)
-      : (platform === 'macos'
+      : (platform === 'macos' || keepBuild || autoKeepCurrentBuilds
           ? currentIos.build
           : currentIos.build + 1)
     const macosBuild = options.macosBuild !== undefined
       ? Number.parseInt(String(options.macosBuild), 10)
-      : (platform === 'ios'
+      : (platform === 'ios' || keepBuild || autoKeepCurrentBuilds
           ? currentMacos.build
           : currentMacos.build + 1)
 
@@ -386,23 +784,25 @@ export function prepareRelease(options) {
     if (!Number.isInteger(macosBuild) || macosBuild <= 0)
       throw new Error(`Invalid --macos-build "${options.macosBuild}"`)
 
-    const macosTag = String(options.macosTag ?? '').trim()
-    if (macosTag && !/^macos-v\d+\.\d+\.\d+$/.test(macosTag))
-      throw new Error(`Invalid --macos-tag "${macosTag}" (expected macos-vX.Y.Z)`)
-
     if (platform === 'apple' || platform === 'ios') {
-      fileChanges.push({
-        path: iosRelPath,
-        absPath: iosPath,
-        content: updateAppleProjectYml(iosContent, { version, build: iosBuild }),
-      })
+      const nextIos = updateAppleProjectYml(iosContent, { version, build: iosBuild })
+      if (nextIos !== iosContent) {
+        fileChanges.push({
+          path: iosRelPath,
+          absPath: iosPath,
+          content: nextIos,
+        })
+      }
     }
     if (platform === 'apple' || platform === 'macos') {
-      fileChanges.push({
-        path: macosRelPath,
-        absPath: macosPath,
-        content: updateAppleProjectYml(macosContent, { version, build: macosBuild }),
-      })
+      const nextMacos = updateAppleProjectYml(macosContent, { version, build: macosBuild })
+      if (nextMacos !== macosContent) {
+        fileChanges.push({
+          path: macosRelPath,
+          absPath: macosPath,
+          content: nextMacos,
+        })
+      }
     }
     if (existsSync(docPath)) {
       const docContent = readFileSync(docPath, 'utf8')
@@ -420,28 +820,53 @@ export function prepareRelease(options) {
       }
     }
 
-    const iosPrevTag = findPreviousPlatformTag('ios', {
+    const iosPrevRef = explicitPrevRef ?? findPreviousPlatformTag('ios', {
       currentTag: macosTag,
       cwd,
       config,
     })
-    const macosPrevTag = findPreviousPlatformTag('macos', {
+    const macosPrevRef = explicitPrevRef ?? findPreviousPlatformTag('macos', {
       currentTag: macosTag,
       cwd,
       config,
     })
-    const iosBullets = (platform === 'apple' || platform === 'ios')
-      ? collectPlatformCommits({ platform: 'ios', prevTag: iosPrevTag, cwd, config })
+    const iosRaw = (platform === 'apple' || platform === 'ios')
+      ? collectPlatformRawCommits({ platform: 'ios', prevRef: iosPrevRef, cwd, config })
+      : null
+    const macosRaw = (platform === 'apple' || platform === 'macos')
+      ? collectPlatformRawCommits({ platform: 'macos', prevRef: macosPrevRef, cwd, config })
+      : null
+    if (explicitPrevRef && iosRaw?.error)
+      throw new Error(`Invalid --prev-ref "${explicitPrevRef}": ${iosRaw.error}`)
+    if (explicitPrevRef && macosRaw?.error)
+      throw new Error(`Invalid --prev-ref "${explicitPrevRef}": ${macosRaw.error}`)
+    if (iosRaw?.error || macosRaw?.error)
+      historyError = [iosRaw?.error, macosRaw?.error].filter(Boolean).join('; ')
+
+    const iosBullets = iosRaw
+      ? extractBulletsFromRawCommits(iosRaw.commits, config)
       : []
-    const macosBullets = (platform === 'apple' || platform === 'macos')
-      ? collectPlatformCommits({ platform: 'macos', prevTag: macosPrevTag, cwd, config })
+    const macosBullets = macosRaw
+      ? extractBulletsFromRawCommits(macosRaw.commits, config)
       : []
 
-    bullets = platform === 'apple'
+    commits = dedupeRawCommits([
+      iosRaw?.commits ?? [],
+      macosRaw?.commits ?? [],
+    ])
+    prevRef = platform === 'ios'
+      ? iosPrevRef
+      : platform === 'macos'
+        ? macosPrevRef
+        : (iosPrevRef === macosPrevRef ? iosPrevRef : { ios: iosPrevRef, macos: macosPrevRef })
+    headSha = iosRaw?.headSha ?? macosRaw?.headSha ?? null
+    truncated = Boolean(iosRaw?.truncated || macosRaw?.truncated)
+
+    bullets = curatedNotes ?? (platform === 'apple'
       ? mergeAppleBullets(iosBullets, macosBullets)
       : (platform === 'ios'
           ? iosBullets
-          : macosBullets)
+          : macosBullets))
 
     heading = buildChangelogHeading({
       platform,
@@ -451,11 +876,13 @@ export function prepareRelease(options) {
       macosTag,
       date,
     })
-    matchPrefix = platform === 'apple'
-      ? '未发布 · iOS'
-      : (platform === 'ios'
-          ? `未发布 · iOS ${version} (${iosBuild})`
-          : `未发布 · macOS ${version} (${macosBuild})`)
+    identity = {
+      platform,
+      version,
+      iosBuild,
+      macosBuild,
+      macosTag,
+    }
     summary = {
       platform,
       version,
@@ -464,43 +891,85 @@ export function prepareRelease(options) {
       ...(macosTag
         ? { macosTag }
         : {}),
-      iosPrevTag,
-      macosPrevTag,
+      iosPrevTag: iosPrevRef,
+      macosPrevTag: macosPrevRef,
+      ...(keepBuild || autoKeepCurrentBuilds
+        ? { keptCurrentBuild: true }
+        : {}),
     }
+    const stageFiles = [changelogRelPath]
+    if (platform === 'apple' || platform === 'ios')
+      stageFiles.push(iosRelPath)
+    if (platform === 'apple' || platform === 'macos')
+      stageFiles.push(macosRelPath)
+    if (existsSync(docPath) && (fileChanges.some(item => item.path === docRelPath) || keepBuild || autoKeepCurrentBuilds))
+      stageFiles.push(docRelPath)
+    for (const item of fileChanges) {
+      if (!stageFiles.includes(item.path))
+        stageFiles.push(item.path)
+    }
+
     nextSteps = [
-      `审阅并按需润色 ${changelogRelPath} 中的更新说明（注意遵循 App Store 审核规范）`,
-      `git add ${[
-        changelogRelPath,
-        ...fileChanges.map(item => item.path),
-      ].join(' ')} && git commit -m "chore(${platform}): prepare iOS ${version} (${iosBuild}) / macOS ${version} (${macosBuild})"`,
-      `推送到 main 且 Apple CI 全绿后，手动运行 Apple Release（notes 留空将自动读取 ${changelogRelPath}）`,
+      mode === 'draft'
+        ? `审阅并润色 ${changelogRelPath} 中的草稿条目为面向用户的简体中文（遵循 App Store 审核规范），并移除 ${DRAFT_MARKER_COMMENT}`
+        : `核对 ${changelogRelPath} 中的更新说明（遵循 App Store 审核规范）`,
+      `git add ${stageFiles.join(' ')} && git commit -m "chore(${platform}): prepare iOS ${version} (${iosBuild}) / macOS ${version} (${macosBuild})"`,
+      `推送到 main 且 Apple CI 全绿后，按仓库 release-apple.yml 契约手动触发 Apple Release（macOS 请勿预先创建 tag）`,
     ]
   }
 
-  const nextChangelog = upsertChangelogSection(prevChangelog, heading, bullets, {
-    matchPrefix,
+  const upsertResult = upsertChangelogSectionWithMeta(prevChangelog, heading, bullets, {
+    identity,
+    draft: mode === 'draft',
+    replace,
+    allowSharedReplace,
     fallbackBullet: config.fallbackBullet,
   })
-  fileChanges.push({
-    path: changelogRelPath,
-    absPath: changelogPath,
-    content: nextChangelog,
-  })
+
+  if (!upsertResult.preservedCurated) {
+    fileChanges.push({
+      path: changelogRelPath,
+      absPath: changelogPath,
+      content: upsertResult.content,
+    })
+  }
 
   if (!dryRun) {
     for (const change of fileChanges)
       writeFileSync(change.absPath, change.content, 'utf8')
   }
 
+  const effectiveHeading = upsertResult.preservedCurated && upsertResult.matchedHeading
+    ? upsertResult.matchedHeading
+    : heading
+  const effectiveBullets = upsertResult.preservedCurated && upsertResult.preservedBullets?.length
+    ? upsertResult.preservedBullets
+    : (bullets.length > 0
+        ? bullets
+        : [config.fallbackBullet])
+  const effectiveNextSteps = upsertResult.preservedCurated
+    ? nextSteps.filter(step => !step.includes(DRAFT_MARKER_COMMENT))
+    : nextSteps
+
   return {
     dryRun,
+    mode,
+    preservedCurated: upsertResult.preservedCurated,
+    ...(upsertResult.preservedCurated && upsertResult.matchedHeading !== heading
+      ? { proposedHeading: heading }
+      : {}),
     summary,
-    heading,
-    bullets: bullets.length > 0
-      ? bullets
-      : [config.fallbackBullet],
+    heading: effectiveHeading,
+    bullets: effectiveBullets,
+    commits,
+    prevRef,
+    headSha,
+    truncated,
+    ...(historyError
+      ? { historyError }
+      : {}),
     updatedFiles: fileChanges.map(item => item.path),
-    nextSteps,
+    nextSteps: effectiveNextSteps,
   }
 }
 
@@ -508,15 +977,18 @@ function parseCliArgs(argv) {
   const args = {}
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
-    if (token === '--dry-run') {
-      args.dryRun = true
-      continue
-    }
     if (!token.startsWith('--'))
       throw new Error(`Unexpected argument: ${token}`)
     const key = token.slice(2)
+    if (BOOL_FLAGS.has(key)) {
+      args[key] = true
+      continue
+    }
+    if (!VALUE_FLAGS.has(key))
+      throw new Error(`Unknown argument: --${key}`)
     const value = argv[i + 1]
-    if (value === undefined || value.startsWith('--'))
+    const allowDashValue = key === 'notes-file' && value === '-'
+    if (value === undefined || (value.startsWith('--') && !allowDashValue))
       throw new Error(`Missing value for --${key}`)
     args[key] = value
     i += 1
@@ -527,7 +999,7 @@ function parseCliArgs(argv) {
 function main() {
   const args = parseCliArgs(process.argv.slice(2))
   if (!args.platform)
-    throw new Error('Usage: node prepare-release.mjs --platform <android|windows|ios|macos|apple|web> [--version <X.Y.Z>] [--version-code <N>] [--ios-build <N>] [--macos-build <N>] [--macos-tag <macos-vX.Y.Z>] [--date <YYYY-MM-DD>] [--config <path>] [--cwd <dir>] [--dry-run]')
+    throw new Error('Usage: node prepare-release.mjs --platform <android|windows|ios|macos|apple|web> [--version <X.Y.Z>] [--version-code <N>] [--ios-build <N>] [--macos-build <N>] [--macos-tag <macos-vX.Y.Z>] [--date <YYYY-MM-DD>] [--notes-file <path|->] [--prev-ref <ref>] [--keep-build] [--replace] [--allow-shared-replace] [--config <path>] [--cwd <dir>] [--dry-run] [--json]')
 
   const cwd = args.cwd
     ? path.resolve(args.cwd)
@@ -542,17 +1014,44 @@ function main() {
     macosBuild: args['macos-build'],
     macosTag: args['macos-tag'],
     date: args.date,
+    notesFile: args['notes-file'],
+    prevRef: args['prev-ref'],
+    keepBuild: Boolean(args['keep-build']),
+    replace: Boolean(args.replace),
+    allowSharedReplace: Boolean(args['allow-shared-replace']),
     cwd,
     config,
-    dryRun: Boolean(args.dryRun),
+    dryRun: Boolean(args['dry-run']),
   })
+
+  if (result.historyError) {
+    process.stderr.write(
+      `[prepare-release] Warning: Failed to inspect git history: ${result.historyError}\n`,
+    )
+  }
+  if (result.mode === 'draft' && !result.preservedCurated) {
+    process.stderr.write(
+      `[prepare-release] Draft section generated with ${DRAFT_MARKER_COMMENT}. Translate/curate into user-facing Simplified Chinese and re-run with --notes-file (or edit CHANGELOG.md and remove the marker) before releasing.\n`,
+    )
+  }
+  if (result.preservedCurated) {
+    process.stderr.write(
+      `[prepare-release] Preserved existing curated CHANGELOG section "## ${result.heading}". Pass --notes-file or --replace to overwrite it.\n`,
+    )
+  }
+
+  if (args.json) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+    return
+  }
 
   const lines = [
     result.dryRun
       ? '[dry-run] 未写入任何文件'
       : '已更新发布文件',
+    `模式：${result.mode === 'curated' ? 'curated' : 'draft'}`,
     `版本区块：## ${result.heading}`,
-    `涉及文件：${result.updatedFiles.join(', ')}`,
+    `涉及文件：${result.updatedFiles.length > 0 ? result.updatedFiles.join(', ') : '(无)'}`,
     '',
     '更新内容：',
     ...result.bullets.map(item => `- ${item}`),
