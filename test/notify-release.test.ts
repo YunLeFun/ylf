@@ -70,7 +70,7 @@ describe('notify-release helpers', () => {
       notesFile,
       downloadUrl: 'https://www.yunle.fun/apps/todo',
       publishedAt: '2026-12-30T03:00:00.000Z',
-    })
+    }) as { eventId: string, releaseVersion: string, prerelease: boolean, notes?: string }
     expect(event.eventId).toBe('todo:android:v0.1.14')
     expect(event.releaseVersion).toBe('v0.1.14')
     expect(event.prerelease).toBe(false)
@@ -149,29 +149,30 @@ describe('sendReleaseNotification', () => {
     const warn = vi.fn((msg: string) => logs.push(msg))
     const log = vi.fn((msg: string) => logs.push(msg))
 
-    const skipCode = await main({
+    const envOf = (vars: Record<string, string>) => vars as unknown as NodeJS.ProcessEnv
+    const skipCode = await main(envOf({
       INPUT_PRODUCT: 'todo',
       INPUT_PLATFORM: 'android',
       INPUT_TAG: 'v0.1.14',
       GITHUB_OUTPUT: outputFile,
       GITHUB_STEP_SUMMARY: summaryFile,
-    }, { log, warn })
+    }), { log, warn })
     expect(skipCode).toBe(0)
     expect(await readFile(outputFile, 'utf8')).toContain('status=skipped')
 
-    const dryCode = await main({
+    const dryCode = await main(envOf({
       INPUT_PRODUCT: 'todo',
       INPUT_PLATFORM: 'android',
       INPUT_TAG: 'v0.1.14',
       INPUT_DRY_RUN: 'true',
       GITHUB_OUTPUT: outputFile,
       GITHUB_STEP_SUMMARY: summaryFile,
-    }, { log, warn })
+    }), { log, warn })
     expect(dryCode).toBe(0)
     expect(await readFile(outputFile, 'utf8')).toContain('status=dry-run')
 
     const failUrl = await startMockServer(() => ({ status: 500, body: { ok: false } }))
-    const softCode = await main({
+    const softCode = await main(envOf({
       INPUT_PRODUCT: 'todo',
       INPUT_PLATFORM: 'android',
       INPUT_TAG: 'v0.1.14',
@@ -181,10 +182,10 @@ describe('sendReleaseNotification', () => {
       INPUT_FAIL_ON_ERROR: 'false',
       GITHUB_OUTPUT: outputFile,
       GITHUB_STEP_SUMMARY: summaryFile,
-    }, { log, warn, allowHttpLoopback: true, retryDelaysMs: [0] })
+    }), { log, warn, allowHttpLoopback: true, retryDelaysMs: [0] })
     expect(softCode).toBe(0)
 
-    const hardCode = await main({
+    const hardCode = await main(envOf({
       INPUT_PRODUCT: 'todo',
       INPUT_PLATFORM: 'android',
       INPUT_TAG: 'v0.1.14',
@@ -194,7 +195,7 @@ describe('sendReleaseNotification', () => {
       INPUT_FAIL_ON_ERROR: 'true',
       GITHUB_OUTPUT: outputFile,
       GITHUB_STEP_SUMMARY: summaryFile,
-    }, { log, warn, allowHttpLoopback: true, retryDelaysMs: [0] })
+    }), { log, warn, allowHttpLoopback: true, retryDelaysMs: [0] })
     expect(hardCode).toBe(1)
 
     const summary = await readFile(summaryFile, 'utf8')
