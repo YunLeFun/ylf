@@ -94,8 +94,24 @@ public sealed class DpapiAuthSessionStorage : IAuthSessionStorage
             var encrypted = ProtectedData.Protect(plaintext, entropy, DataProtectionScope.CurrentUser);
 
             var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
-            await File.WriteAllBytesAsync(tempPath, encrypted, cancellationToken).ConfigureAwait(false);
-            File.Move(tempPath, path, overwrite: true);
+            try
+            {
+                await File.WriteAllBytesAsync(tempPath, encrypted, cancellationToken).ConfigureAwait(false);
+                File.Move(tempPath, path, overwrite: true);
+            }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(tempPath))
+                        File.Delete(tempPath);
+                }
+                catch
+                {
+                    // Best-effort cleanup so failed retries do not leave encrypted temp files behind.
+                }
+                throw;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

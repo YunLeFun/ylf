@@ -417,7 +417,7 @@ public actor YunleAuthClient {
             }
             if case .tokenRequestFailed(let status, let code, let message) = authError,
                allowReauthOnFailure,
-               status == 400 || status == 401 || status == 403 || code == "invalid_grant" || code == "unauthorized_client"
+               Self.isTerminalRefreshFailure(status: status, code: code)
             {
                 markReauthRequiredLocked(
                     errorMessage: message,
@@ -672,6 +672,19 @@ public actor YunleAuthClient {
             }
         }
         return true
+    }
+
+    private static func isTerminalRefreshFailure(status: Int, code: String) -> Bool {
+        if status == 401 || status == 403 {
+            return true
+        }
+        guard status == 400 else { return false }
+        switch code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "invalid_grant", "invalid_token", "unauthorized_client", "invalid_client":
+            return true
+        default:
+            return false
+        }
     }
 
     private func markReauthRequiredLocked(

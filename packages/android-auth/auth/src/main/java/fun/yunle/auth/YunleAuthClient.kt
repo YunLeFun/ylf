@@ -446,7 +446,7 @@ class YunleAuthClient(
                             }
                             if (
                                 allowReauthOnFailure &&
-                                (e.status == 400 || e.status == 401 || e.status == 403 || e.code == "invalid_grant" || e.code == "unauthorized_client")
+                                isTerminalRefreshFailure(e.status, e.code)
                             ) {
                                 markReauthRequiredLocked(
                                     errorMessage = e.message,
@@ -701,6 +701,15 @@ class YunleAuthClient(
             }.getOrDefault(false)
         }
         return true
+    }
+
+    private fun isTerminalRefreshFailure(status: Int, code: String): Boolean {
+        if (status == 401 || status == 403) return true
+        if (status != 400) return false
+        return when (code.trim().lowercase()) {
+            "invalid_grant", "invalid_token", "unauthorized_client", "invalid_client" -> true
+            else -> false
+        }
     }
 
     private fun markReauthRequiredLocked(

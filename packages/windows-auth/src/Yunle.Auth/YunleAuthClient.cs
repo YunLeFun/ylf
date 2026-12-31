@@ -27,6 +27,7 @@ public sealed class YunleAuthClient : IDisposable
     private long _sessionGeneration;
     private MemoryAccessToken? _memoryAccessToken;
     private PersistedAuthSession? _activeSession;
+    private PersistedAuthSession? _pendingDurableSession;
     private Task<string>? _inFlightRefresh;
     private long _inFlightRefreshGeneration;
     private AuthSnapshot _snapshot = AuthSnapshot.Guest;
@@ -54,19 +55,27 @@ public sealed class YunleAuthClient : IDisposable
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await FlushPendingDurableSessionLockedAsync(cancellationToken).ConfigureAwait(false);
             var normalizedIssuer = OAuthProtocol.NormalizeIssuerUrl(Config.IssuerUrl, Config.AllowLocalhostHttp);
-            var stored = await _storage.LoadSessionAsync(Config.StorageNamespace, cancellationToken).ConfigureAwait(false);
+            var stored = _pendingDurableSession
+                ?? await _storage.LoadSessionAsync(Config.StorageNamespace, cancellationToken).ConfigureAwait(false);
             if (stored is not null
                 && string.Equals(stored.Namespace, Config.StorageNamespace, StringComparison.Ordinal)
                 && string.Equals(stored.Issuer, normalizedIssuer, StringComparison.Ordinal)
                 && string.Equals(stored.ClientId, Config.ClientId.Trim(), StringComparison.Ordinal)
                 && string.Equals(stored.Resource, Config.Resource.Trim(), StringComparison.Ordinal))
             {
+                var errorMessage = stored.RequiresReauth
+                    && _snapshot.Status == AuthSessionStatus.ReauthRequired
+                    && string.Equals(_activeSession?.SessionId, stored.SessionId, StringComparison.Ordinal)
+                    ? _snapshot.ErrorMessage
+                    : null;
                 _activeSession = stored;
                 SetSnapshot(new AuthSnapshot(
                     stored.RequiresReauth ? AuthSessionStatus.ReauthRequired : AuthSessionStatus.Authenticated,
                     stored.Subject,
-                    stored.Profile));
+                    stored.Profile,
+                    errorMessage));
             }
             else
             {
@@ -248,6 +257,7 @@ public sealed class YunleAuthClient : IDisposable
 
             _sessionGeneration++;
             _inFlightRefresh = null;
+            _pendingDurableSession = null;
             _activeSession = newSession;
             _memoryAccessToken = new MemoryAccessToken(
                 newSession.Subject,
@@ -272,6 +282,8 @@ public sealed class YunleAuthClient : IDisposable
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await FlushPendingDurableSessionLockedAsync(cancellationToken).ConfigureAwait(false);
+
             var session = _activeSession
                 ?? throw new YunleAuthException(YunleAuthErrorCode.InvalidGrant, "当前未登录");
 
@@ -315,14 +327,15 @@ public sealed class YunleAuthClient : IDisposable
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await _storage.DeletePendingFlowAsync(Config.StorageNamespace, cancellationToken).ConfigureAwait(false);
+            await _storage.DeleteSessionAsync(Config.StorageNamespace, cancellationToken).ConfigureAwait(false);
+
             _sessionGeneration++;
             _inFlightRefresh = null;
             _memoryAccessToken = null;
+            _pendingDurableSession = null;
             refreshTokenToRevoke = _activeSession?.RefreshToken;
             _activeSession = null;
-
-            await _storage.DeletePendingFlowAsync(Config.StorageNamespace, cancellationToken).ConfigureAwait(false);
-            await _storage.DeleteSessionAsync(Config.StorageNamespace, cancellationToken).ConfigureAwait(false);
             SetSnapshot(AuthSnapshot.Guest);
         }
         finally
@@ -332,6 +345,27 @@ public sealed class YunleAuthClient : IDisposable
 
         if (revokeRemote && !string.IsNullOrWhiteSpace(refreshTokenToRevoke))
             await _httpClient.RevokeRefreshTokenBestEffortAsync(refreshTokenToRevoke, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task FlushPendingDurableSessionLockedAsync(CancellationToken cancellationToken)
+    {
+        if (_pendingDurableSession is not { } pending)
+            return;
+
+        try
+        {
+            await _storage.SaveSessionAsync(pending, cancellationToken).ConfigureAwait(false);
+            if (ReferenceEquals(_pendingDurableSession, pending))
+                _pendingDurableSession = null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // Keep pending credential in memory so the next operation retries persisting the newest session.
+        }
     }
 
     private async Task<string> RefreshLockedSessionAsync(
@@ -354,7 +388,7 @@ public sealed class YunleAuthClient : IDisposable
                 RequiresReauth = false,
             };
 
-            await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            await _stateLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
                 if (_sessionGeneration != capturedGeneration
@@ -364,14 +398,25 @@ public sealed class YunleAuthClient : IDisposable
                     throw new YunleAuthException(YunleAuthErrorCode.InvalidGrant, "会话在刷新期间已切换或退出");
                 }
 
-                // Persist rotated refresh token BEFORE releasing waiters!
-                await _storage.SaveSessionAsync(updatedSession, cancellationToken).ConfigureAwait(false);
+                // Retain rotated credentials in memory BEFORE attempting durable storage write,
+                // so transient storage failures never discard the rotated refresh token.
                 _activeSession = updatedSession;
                 _memoryAccessToken = new MemoryAccessToken(
                     updatedSession.Subject,
                     updatedSession.SessionId,
                     tokens.AccessToken,
                     now + Math.Max(tokens.ExpiresIn, 1) * 1000);
+
+                try
+                {
+                    await _storage.SaveSessionAsync(updatedSession, CancellationToken.None).ConfigureAwait(false);
+                    _pendingDurableSession = null;
+                }
+                catch
+                {
+                    _pendingDurableSession = updatedSession;
+                }
+
                 SetSnapshot(new AuthSnapshot(AuthSessionStatus.Authenticated, updatedSession.Subject, updatedSession.Profile));
 
                 return tokens.AccessToken;
@@ -381,7 +426,8 @@ public sealed class YunleAuthClient : IDisposable
                 _stateLock.Release();
             }
         }
-        catch (YunleAuthException ex) when (ex.Code == YunleAuthErrorCode.InvalidGrant
+        catch (YunleAuthException ex) when (
+            ex is { Code: YunleAuthErrorCode.InvalidGrant, HttpStatus: 400 or 401 or 403 }
             || ex is { Code: YunleAuthErrorCode.TokenRequestFailed, HttpStatus: 401 or 403 })
         {
             await _stateLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
@@ -394,7 +440,16 @@ public sealed class YunleAuthClient : IDisposable
                     var reauthSession = _activeSession with { RequiresReauth = true, UpdatedAtMs = _nowMs() };
                     _activeSession = reauthSession;
                     _memoryAccessToken = null;
-                    await _storage.SaveSessionAsync(reauthSession, CancellationToken.None).ConfigureAwait(false);
+                    try
+                    {
+                        await _storage.SaveSessionAsync(reauthSession, CancellationToken.None).ConfigureAwait(false);
+                        _pendingDurableSession = null;
+                    }
+                    catch
+                    {
+                        // Reauth supersedes any prior pending authenticated write even while storage is unavailable.
+                        _pendingDurableSession = reauthSession;
+                    }
                     SetSnapshot(new AuthSnapshot(AuthSessionStatus.ReauthRequired, reauthSession.Subject, reauthSession.Profile, ex.Message));
                 }
             }

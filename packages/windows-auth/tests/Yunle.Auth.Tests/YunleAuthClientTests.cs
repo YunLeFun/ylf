@@ -361,4 +361,235 @@ public sealed class YunleAuthClientTests
         Assert.Equal(401, ex.HttpStatus);
         Assert.Equal("invalid_token", ex.ErrorCode);
     }
+
+    private sealed class FaultyAuthSessionStorage : IAuthSessionStorage
+    {
+        private readonly InMemoryAuthSessionStorage _inner = new();
+        public bool FailSaves { get; set; }
+        public bool FailDelete { get; set; }
+        public List<string> SavedRefreshTokens { get; } = [];
+        public List<bool> SavedReauthFlags { get; } = [];
+
+        public Task<PersistedAuthSession?> LoadSessionAsync(string ns, CancellationToken ct = default) =>
+            _inner.LoadSessionAsync(ns, ct);
+
+        public Task SaveSessionAsync(PersistedAuthSession session, CancellationToken ct = default)
+        {
+            if (FailSaves)
+                throw new IOException("transient storage failure");
+            SavedRefreshTokens.Add(session.RefreshToken);
+            SavedReauthFlags.Add(session.RequiresReauth);
+            return _inner.SaveSessionAsync(session, ct);
+        }
+
+        public Task DeleteSessionAsync(string ns, CancellationToken ct = default)
+        {
+            if (FailDelete)
+                throw new IOException("transient delete failure");
+            return _inner.DeleteSessionAsync(ns, ct);
+        }
+
+        public Task<PersistedPendingFlow?> LoadPendingFlowAsync(string ns, CancellationToken ct = default) =>
+            _inner.LoadPendingFlowAsync(ns, ct);
+
+        public Task SavePendingFlowAsync(PersistedPendingFlow flow, CancellationToken ct = default) =>
+            _inner.SavePendingFlowAsync(flow, ct);
+
+        public Task DeletePendingFlowAsync(string ns, CancellationToken ct = default) =>
+            _inner.DeletePendingFlowAsync(ns, ct);
+    }
+
+    [Fact]
+    public async Task TransientSaveFailureRetainsNewestRotatedTokenAndFlushesLater()
+    {
+        var storage = new FaultyAuthSessionStorage();
+        var config = CreateTestConfig();
+        long now = 1_700_000_000_000;
+        await storage.SaveSessionAsync(new PersistedAuthSession(
+            config.StorageNamespace, config.IssuerUrl, config.ClientId, config.Resource,
+            "s1", "uid-1", "rt-1", new AuthProfile("uid-1", "Tester", null, now), now));
+
+        var sentRefreshTokens = new List<string>();
+        var step = 0;
+        using var http = new HttpClient(new StubHttpMessageHandler(async req =>
+        {
+            var body = await req.Content!.ReadAsStringAsync();
+            var rt = body.Split('&').First(p => p.StartsWith("refresh_token=")).Split('=')[1];
+            sentRefreshTokens.Add(rt);
+            step++;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    $$"""{"access_token":"at-{{step + 1}}","refresh_token":"rt-{{step + 1}}","expires_in":300}""",
+                    Encoding.UTF8, "application/json"),
+            };
+        }));
+
+        using var client = new YunleAuthClient(config, storage, http, nowMs: () => now);
+        await client.InitializeAsync();
+
+        // Keep storage unavailable through both rotations and verify durable state remains stale (rt-1).
+        storage.FailSaves = true;
+        Assert.Equal("at-2", await client.GetValidAccessTokenAsync(forceRefresh: true));
+        Assert.Equal("rt-1", (await storage.LoadSessionAsync(config.StorageNamespace))?.RefreshToken);
+        Assert.Equal("at-3", await client.GetValidAccessTokenAsync(forceRefresh: true));
+        Assert.Equal("rt-1", (await storage.LoadSessionAsync(config.StorageNamespace))?.RefreshToken);
+        Assert.Equal(["rt-1", "rt-2"], sentRefreshTokens);
+
+        // Reinitializing while storage is still unavailable must keep rt-3 authoritative instead of reverting to rt-1.
+        await client.InitializeAsync();
+        Assert.Equal(AuthSessionStatus.Authenticated, client.CurrentSnapshot.Status);
+
+        // Failed SignOut while authenticated must preserve the cached access token and pending rotated refresh token.
+        storage.FailDelete = true;
+        await Assert.ThrowsAsync<IOException>(() => client.SignOutAsync(revokeRemote: false));
+        Assert.Equal(AuthSessionStatus.Authenticated, client.CurrentSnapshot.Status);
+        Assert.Equal("at-3", await client.GetValidAccessTokenAsync(forceRefresh: false));
+        storage.FailDelete = false;
+
+        // Storage recovers; next call flushes rt-3 without re-rotating.
+        storage.FailSaves = false;
+        Assert.Equal("at-3", await client.GetValidAccessTokenAsync(forceRefresh: false));
+        var persisted = await storage.LoadSessionAsync(config.StorageNamespace);
+        Assert.Equal("rt-3", persisted?.RefreshToken);
+    }
+
+    [Fact]
+    public async Task PendingWriteCannotResurrectAfterSignOutOrReauth()
+    {
+        var storage = new FaultyAuthSessionStorage();
+        var config = CreateTestConfig();
+        long now = 1_700_000_000_000;
+        await storage.SaveSessionAsync(new PersistedAuthSession(
+            config.StorageNamespace, config.IssuerUrl, config.ClientId, config.Resource,
+            "s1", "uid-1", "rt-1", new AuthProfile("uid-1", "Tester", null, now), now));
+
+        var refreshCount = 0;
+        using var http = new HttpClient(new StubHttpMessageHandler(_ =>
+        {
+            refreshCount++;
+            if (refreshCount == 1)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"access_token":"at-2","refresh_token":"rt-2","expires_in":300}""", Encoding.UTF8, "application/json"),
+                });
+            }
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent("""{"error":"invalid_grant","error_description":"session not found"}""", Encoding.UTF8, "application/json"),
+            });
+        }));
+
+        using var client = new YunleAuthClient(config, storage, http, nowMs: () => now);
+        await client.InitializeAsync();
+
+        // Keep storage failing across both rt-2 rotation and subsequent terminal reauth failure.
+        storage.FailSaves = true;
+        Assert.Equal("at-2", await client.GetValidAccessTokenAsync(forceRefresh: true));
+        Assert.Equal("rt-1", (await storage.LoadSessionAsync(config.StorageNamespace))?.RefreshToken);
+
+        await Assert.ThrowsAsync<YunleAuthException>(() => client.GetValidAccessTokenAsync(forceRefresh: true));
+        Assert.Equal(AuthSessionStatus.ReauthRequired, client.CurrentSnapshot.Status);
+        Assert.False((await storage.LoadSessionAsync(config.StorageNamespace))?.RequiresReauth);
+
+        // Reinitializing while storage is still unavailable must keep ReauthRequired authoritative.
+        await client.InitializeAsync();
+        Assert.Equal(AuthSessionStatus.ReauthRequired, client.CurrentSnapshot.Status);
+
+        // Failed SignOut preserves state.
+        storage.FailDelete = true;
+        await Assert.ThrowsAsync<IOException>(() => client.SignOutAsync(revokeRemote: false));
+        Assert.Equal(AuthSessionStatus.ReauthRequired, client.CurrentSnapshot.Status);
+
+        // SignOut while pending reauth write is still outstanding clears it so recovery cannot recreate the session.
+        storage.FailDelete = false;
+        await client.SignOutAsync(revokeRemote: false);
+        Assert.Null(await storage.LoadSessionAsync(config.StorageNamespace));
+        Assert.Equal(AuthSessionStatus.Guest, client.CurrentSnapshot.Status);
+
+        storage.FailSaves = false;
+        await Assert.ThrowsAsync<YunleAuthException>(() => client.GetValidAccessTokenAsync());
+        Assert.Null(await storage.LoadSessionAsync(config.StorageNamespace));
+        Assert.Equal(AuthSessionStatus.Guest, client.CurrentSnapshot.Status);
+    }
+
+    [Fact]
+    public async Task PendingReauthWriteFlushesAfterStorageRecoveryWithoutResurrectingAuthenticated()
+    {
+        var storage = new FaultyAuthSessionStorage();
+        var config = CreateTestConfig();
+        long now = 1_700_000_000_000;
+        await storage.SaveSessionAsync(new PersistedAuthSession(
+            config.StorageNamespace, config.IssuerUrl, config.ClientId, config.Resource,
+            "s1", "uid-1", "rt-1", new AuthProfile("uid-1", "Tester", null, now), now));
+
+        using var http = new HttpClient(new StubHttpMessageHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent("""{"error":"invalid_grant","error_description":"session not found"}""", Encoding.UTF8, "application/json"),
+            })));
+
+        using var client = new YunleAuthClient(config, storage, http, nowMs: () => now);
+        await client.InitializeAsync();
+
+        storage.FailSaves = true;
+        await Assert.ThrowsAsync<YunleAuthException>(() => client.GetValidAccessTokenAsync(forceRefresh: true));
+        Assert.Equal(AuthSessionStatus.ReauthRequired, client.CurrentSnapshot.Status);
+        Assert.False((await storage.LoadSessionAsync(config.StorageNamespace))?.RequiresReauth);
+
+        storage.FailSaves = false;
+        await Assert.ThrowsAsync<YunleAuthException>(() => client.GetValidAccessTokenAsync());
+        Assert.True((await storage.LoadSessionAsync(config.StorageNamespace))?.RequiresReauth);
+    }
+
+    [Fact]
+    public async Task NonTerminalHttp400RefreshErrorPreservesAuthenticatedSession()
+    {
+        var storage = new InMemoryAuthSessionStorage();
+        var config = CreateTestConfig();
+        long now = 1_700_000_000_000;
+        await storage.SaveSessionAsync(new PersistedAuthSession(
+            config.StorageNamespace, config.IssuerUrl, config.ClientId, config.Resource,
+            "s1", "uid-1", "rt-1", new AuthProfile("uid-1", "Tester", null, now), now));
+
+        using var http = new HttpClient(new StubHttpMessageHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent("""{"error":"invalid_request","error_description":"temporary bad request"}""", Encoding.UTF8, "application/json"),
+            })));
+
+        using var client = new YunleAuthClient(config, storage, http, nowMs: () => now);
+        await client.InitializeAsync();
+        var ex = await Assert.ThrowsAsync<YunleAuthException>(() => client.GetValidAccessTokenAsync(forceRefresh: true));
+        Assert.Equal(YunleAuthErrorCode.TokenRequestFailed, ex.Code);
+        Assert.Equal(400, ex.HttpStatus);
+        Assert.Equal(AuthSessionStatus.Authenticated, client.CurrentSnapshot.Status);
+        Assert.False((await storage.LoadSessionAsync(config.StorageNamespace))?.RequiresReauth);
+    }
+
+    [Fact]
+    public async Task Http503WithInvalidGrantPreservesAuthenticatedSession()
+    {
+        var storage = new InMemoryAuthSessionStorage();
+        var config = CreateTestConfig();
+        long now = 1_700_000_000_000;
+        await storage.SaveSessionAsync(new PersistedAuthSession(
+            config.StorageNamespace, config.IssuerUrl, config.ClientId, config.Resource,
+            "s1", "uid-1", "rt-1", new AuthProfile("uid-1", "Tester", null, now), now));
+
+        using var http = new HttpClient(new StubHttpMessageHandler(_ =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            {
+                Content = new StringContent("""{"error":"invalid_grant","error_description":"session not found"}""", Encoding.UTF8, "application/json"),
+            })));
+
+        using var client = new YunleAuthClient(config, storage, http, nowMs: () => now);
+        await client.InitializeAsync();
+        var ex = await Assert.ThrowsAsync<YunleAuthException>(() => client.GetValidAccessTokenAsync());
+        Assert.Equal(YunleAuthErrorCode.TokenRequestFailed, ex.Code);
+        Assert.Equal(503, ex.HttpStatus);
+        Assert.Equal(AuthSessionStatus.Authenticated, client.CurrentSnapshot.Status);
+        Assert.False((await storage.LoadSessionAsync(config.StorageNamespace))?.RequiresReauth);
+    }
 }

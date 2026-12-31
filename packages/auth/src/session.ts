@@ -385,14 +385,24 @@ export function createBrowserAuthClient(options: BrowserAuthClientOptions): Brow
       catch (err) {
         if (sessionEpoch !== startEpoch)
           return null
-        if (err instanceof AuthTokenError && (err.statusCode === 400 || err.statusCode === 401 || err.statusCode === 403)) {
-          clearSession()
-          return null
+        if (err instanceof AuthTokenError) {
+          const isTerminal = err.statusCode === 401
+            || err.statusCode === 403
+            || (err.statusCode === 400 && (
+              err.code === 'invalid_grant'
+              || err.code === 'invalid_token'
+              || err.code === 'unauthorized_client'
+              || err.code === 'invalid_client'
+            ))
+          if (isTerminal) {
+            clearSession()
+            return null
+          }
         }
         if (current && now() < current.expiresAt)
           return current.accessToken
-        // Retain the refresh credential across transient outages, never return an expired token.
-        if (current?.refreshToken && err instanceof AuthTokenError && (err.statusCode === 429 || err.statusCode >= 500))
+        // Retain the refresh credential across transient outages, network failures, and non-terminal 400 errors; never return an expired token.
+        if (current?.refreshToken)
           return null
         clearSession()
         return null

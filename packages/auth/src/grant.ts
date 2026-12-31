@@ -61,7 +61,15 @@ export function createServerTokenGrant(
       if (!access)
         return null
       if (error instanceof AuthTokenError) {
-        if (error.code === 'invalid_grant') {
+        const isTerminal = error.statusCode === 401
+          || error.statusCode === 403
+          || (error.statusCode === 400 && (
+            error.code === 'invalid_grant'
+            || error.code === 'invalid_token'
+            || error.code === 'unauthorized_client'
+            || error.code === 'invalid_client'
+          ))
+        if (isTerminal) {
           clear()
           throw error
         }

@@ -170,6 +170,48 @@ describe('browser auth session client', () => {
     expect(storage.getItem('ylf:auth:v1:session:ai-sfc-web')).toBeNull()
   })
 
+  it('retains refresh credentials on HTTP 503 invalid_grant, non-terminal HTTP 400, and expired-token network errors', async () => {
+    const now = 1_700_000_000_000
+    const storage = createMemoryStorage()
+    const fetchMock = vi.fn<AuthFetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'invalid_request' }), { status: 400 }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        access_token: 'at-recovered',
+        token_type: 'Bearer',
+        expires_in: 600,
+        refresh_token: 'rt-recovered',
+      }), { status: 200 }))
+
+    const client = createBrowserAuthClient({
+      clientId: 'ai-sfc-web',
+      redirectUri: 'https://ai-sfc.yunle.fun/auth/callback',
+      storage,
+      refreshLeewayMs: 60_000,
+      now: () => now,
+      fetch: fetchMock,
+    })
+
+    client.setSession({
+      accessToken: 'at-expired',
+      refreshToken: 'rt-keep',
+      expiresAt: now - 1_000,
+    })
+
+    await expect(client.getAccessToken()).resolves.toBeNull()
+    expect(client.getSession()?.refreshToken).toBe('rt-keep')
+
+    await expect(client.getAccessToken()).resolves.toBeNull()
+    expect(client.getSession()?.refreshToken).toBe('rt-keep')
+
+    await expect(client.getAccessToken()).resolves.toBeNull()
+    expect(client.getSession()?.refreshToken).toBe('rt-keep')
+
+    await expect(client.getAccessToken()).resolves.toBe('at-recovered')
+    expect(client.getSession()?.refreshToken).toBe('rt-recovered')
+  })
+
   it('prevents an in-flight refresh from resurrecting a cleared session', async () => {
     const now = 1_700_000_000_000
     let resolveRefresh!: (res: Response) => void

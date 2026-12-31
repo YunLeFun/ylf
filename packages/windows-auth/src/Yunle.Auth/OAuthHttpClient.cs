@@ -135,8 +135,12 @@ internal sealed class OAuthHttpClient
         if (!response.IsSuccessStatusCode)
         {
             var (oauthErr, desc) = TryReadOAuthError(body);
-            var isInvalidGrant = string.Equals(oauthErr, "invalid_grant", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(oauthErr, "invalid_token", StringComparison.OrdinalIgnoreCase);
+            var isTerminalAuthStatus = response.StatusCode is System.Net.HttpStatusCode.BadRequest
+                or System.Net.HttpStatusCode.Unauthorized
+                or System.Net.HttpStatusCode.Forbidden;
+            var isInvalidGrant = isTerminalAuthStatus
+                && (string.Equals(oauthErr, "invalid_grant", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(oauthErr, "invalid_token", StringComparison.OrdinalIgnoreCase));
 
             throw new YunleAuthException(
                 isInvalidGrant ? YunleAuthErrorCode.InvalidGrant : YunleAuthErrorCode.TokenRequestFailed,

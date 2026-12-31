@@ -268,6 +268,57 @@ final class YunleAuthClientTests: XCTestCase {
         }
     }
 
+    func testRefreshTransient503AndNonTerminal400PreserveSessionWhile400InvalidGrantRequiresReauth() async throws {
+        let responses: [(Int, Data)] = [
+            (503, jsonData(["error": "invalid_grant", "error_description": "db unavailable"])),
+            (400, jsonData(["error": "invalid_request", "error_description": "malformed"])),
+            (400, jsonData(["error": "invalid_grant", "error_description": "revoked"])),
+        ]
+        let callCounter = CounterBox()
+        let mock = MockHttpTransport { request in
+            guard request.url?.path.hasSuffix("/oauth2/token") == true else {
+                return (200, jsonData(["sub": "uid-1"]))
+            }
+            if String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("grant_type=refresh_token") {
+                return responses[callCounter.increment() - 1]
+            }
+            return (200, jsonData(["access_token": "at", "refresh_token": "rt", "token_type": "Bearer", "expires_in": 300]))
+        }
+        let client = YunleAuthClient(config: makeConfig(), storage: InMemoryAuthStorage(), transport: mock.transport())
+        let req = try await client.beginSignIn()
+        let url = try XCTUnwrap(URL(string: "fun.yunle.todo:/oauth/callback?code=c1&state=\(req.state)&iss=https%3A%2F%2Fauth.yunle.fun%2Fapi%2Fauth"))
+        _ = try await client.completeCallback(url: url).get()
+
+        do {
+            _ = try await client.getAccessToken(forceRefresh: true)
+            XCTFail("Expected HTTP 503 failure")
+        } catch YunleAuthError.tokenRequestFailed(let status, let code, _) {
+            XCTAssertEqual(status, 503)
+            XCTAssertEqual(code, "invalid_grant")
+            let snapshot = await client.currentSnapshot()
+            XCTAssertEqual(snapshot.status, .authenticated)
+        }
+
+        do {
+            _ = try await client.getAccessToken(forceRefresh: true)
+            XCTFail("Expected HTTP 400 invalid_request failure")
+        } catch YunleAuthError.tokenRequestFailed(let status, let code, _) {
+            XCTAssertEqual(status, 400)
+            XCTAssertEqual(code, "invalid_request")
+            let snapshot = await client.currentSnapshot()
+            XCTAssertEqual(snapshot.status, .authenticated)
+        }
+
+        do {
+            _ = try await client.getAccessToken(forceRefresh: true)
+            XCTFail("Expected HTTP 400 invalid_grant to require reauth")
+        } catch YunleAuthError.reauthRequired {
+            let snapshot = await client.currentSnapshot()
+            XCTAssertEqual(snapshot.status, .reauthRequired)
+            XCTAssertEqual(snapshot.uid, "uid-1")
+        }
+    }
+
     func testSingleFlightRefreshPreservesSessionIDAndRecoversFromTransientWriteFailure() async throws {
         let clock = MutableClock()
         let storage = InMemoryAuthStorage(nowMs: { clock.now() })

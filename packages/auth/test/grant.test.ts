@@ -49,6 +49,22 @@ it('only falls back to an unexpired token during a transient failure', async () 
   await expect(grant.getAccessToken()).rejects.toMatchObject({ statusCode: 503 })
 })
 
+it('preserves the grant on HTTP 503 invalid_grant and non-terminal HTTP 400 errors', async () => {
+  let time = 0
+  const fetch = vi.fn<AuthFetch>()
+    .mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ error: 'invalid_request' }, { status: 400 }))
+    .mockResolvedValueOnce(success())
+  const grant = createServerTokenGrant(initial, { ...config, fetch, now: () => time })
+  expect(await grant.getAccessToken()).toBe('first')
+  time = 60_000
+  await expect(grant.getAccessToken()).rejects.toMatchObject({ statusCode: 503, code: 'invalid_grant' })
+  await expect(grant.getAccessToken()).rejects.toMatchObject({ statusCode: 400, code: 'invalid_request' })
+  expect(await grant.getAccessToken()).toBe('next')
+  expect(fetch).toHaveBeenCalledTimes(4)
+})
+
 it('uses seconds for the default TTL without a refresh token', async () => {
   let time = 0
   const grant = createServerTokenGrant({ accessToken: 'opaque' }, { ...config, now: () => time })
