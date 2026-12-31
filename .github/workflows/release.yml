@@ -36,6 +36,7 @@ on:
           - comments
           - comments-vue
           - valaxy-addon-yunle-comments
+          - mcp-server
 
 permissions:
   contents: read
@@ -116,7 +117,7 @@ jobs:
 
       # deploy 等包会把同仓的 cilicili 内联进产物（读取其 dist），需先构建这个共享内部库
       - name: Build shared lib (cilicili)
-        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir != 'packages/support-client' && steps.pkg.outputs.dir != 'packages/deploy-cnb' && steps.pkg.outputs.dir != 'packages/deploy-dokploy' && steps.pkg.outputs.dir != 'packages/deploy-apple' && steps.pkg.outputs.dir != 'packages/comments' && steps.pkg.outputs.dir != 'packages/comments-vue' && steps.pkg.outputs.dir != 'packages/valaxy-addon-yunle-comments'
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir != 'packages/support-client' && steps.pkg.outputs.dir != 'packages/deploy-cnb' && steps.pkg.outputs.dir != 'packages/deploy-dokploy' && steps.pkg.outputs.dir != 'packages/deploy-apple' && steps.pkg.outputs.dir != 'packages/comments' && steps.pkg.outputs.dir != 'packages/comments-vue' && steps.pkg.outputs.dir != 'packages/valaxy-addon-yunle-comments' && steps.pkg.outputs.dir != 'packages/mcp-server'
         run: pnpm --filter cilicili build
 
       - name: Build workspace deps for comments-vue
@@ -128,6 +129,10 @@ jobs:
         run: |
           pnpm --filter @yunlefun/comments build
           pnpm --filter @yunlefun/comments-vue build
+
+      - name: Build workspace deps for mcp-server
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/mcp-server'
+        run: pnpm --filter @yunlefun/auth build
 
       # ylf 等包直接发布 TS 源码、没有 build 脚本，这里按需跳过
       - name: Build
@@ -185,6 +190,12 @@ jobs:
         run: |
           pnpm --filter valaxy-addon-yunle-comments typecheck
           pnpm --filter valaxy-addon-yunle-comments test
+
+      - name: Validate mcp-server
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/mcp-server'
+        run: |
+          pnpm --filter @yunlefun/mcp-server typecheck
+          pnpm exec vitest run packages/mcp-server
 
       # 用 pnpm pack 打包：会把 workspace:* 协议转成真实版本号（npm 不认 workspace:）
       - name: Pack

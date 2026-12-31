@@ -1,0 +1,62 @@
+{
+  "name": "@yunlefun/mcp-server",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Framework-agnostic Streamable HTTP Remote MCP server SDK with optional YunLeFun OAuth and yunleCard helpers",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YunLeFun/ylf.git",
+    "directory": "packages/mcp-server"
+  },
+  "keywords": [
+    "mcp",
+    "streamable-http",
+    "oauth",
+    "yunlefun",
+    "yunle-card"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./auth": {
+      "types": "./dist/auth.d.ts",
+      "import": "./dist/auth.mjs",
+      "require": "./dist/auth.cjs"
+    },
+    "./cards": {
+      "types": "./dist/cards.d.ts",
+      "import": "./dist/cards.mjs",
+      "require": "./dist/cards.cjs"
+    }
+  },
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "unbuild",
+    "dev": "unbuild --stub",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@yunlefun/auth": "^0.7.0"
+  },
+  "peerDependenciesMeta": {
+    "@yunlefun/auth": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@yunlefun/auth": "workspace:*",
+    "jose": "^6.2.4",
+    "unbuild": "catalog:"
+  }
+}
