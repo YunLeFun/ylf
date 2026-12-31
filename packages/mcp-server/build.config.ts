@@ -5,6 +5,7 @@ export default defineBuildConfig({
     './src/index',
     './src/auth',
     './src/cards',
+    './src/mutations',
   ],
   declaration: true,
   clean: true,

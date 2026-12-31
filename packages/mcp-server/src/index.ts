@@ -1,3 +1,11 @@
+import {
+  buildStructuredToolErrorPayload,
+  McpToolDomainError,
+  normalizeMutationId,
+} from './mutations'
+
+export * from './mutations'
+
 /** MCP Streamable HTTP specification version supporting JSON-RPC batching. */
 export const MCP_PROTOCOL_VERSION_2025_03_26 = '2025-03-26'
 
@@ -50,6 +58,13 @@ export interface McpToolDefinition<TPrincipal = unknown> {
   annotations?: McpToolAnnotations
   /** Optional OAuth scopes required to discover and execute this tool. */
   requiredScopes?: readonly string[]
+  /** Opt in to cross-checking an HTTP `Idempotency-Key` header against `arguments.mutationId`. */
+  supportsMutationId?: boolean
+  /**
+   * Opt in to returning HTTP 403 with an RFC 6750 `WWW-Authenticate: Bearer error="insufficient_scope"`
+   * challenge when an authenticated caller invokes this tool without `requiredScopes`.
+   */
+  stepUpOnInsufficientScope?: boolean
   handler: (
     args: Record<string, unknown>,
     context: McpToolContext<TPrincipal>,
@@ -88,6 +103,12 @@ export interface McpHttpHandlerOptions<TPrincipal = unknown> {
   authenticate?: (request: Request) => Promise<McpAuthOutcome<TPrincipal>> | McpAuthOutcome<TPrincipal>
   /** Optional sanitizer for unexpected exceptions thrown by tool handlers. */
   formatToolError?: (error: unknown, toolName: string) => string
+  /** Optional builder for RFC 6750 `insufficient_scope` HTTP 403 challenges on opted-in tools. */
+  formatInsufficientScopeChallenge?: (input: {
+    toolName: string
+    requiredScopes: readonly string[]
+    grantedScopes: readonly string[]
+  }) => { message?: string, wwwAuthenticate: string } | null
 }
 
 interface JsonRpcRequest {
@@ -502,7 +523,12 @@ export function createMcpHttpHandler<TPrincipal = unknown>(
     request: Request,
     principal: TPrincipal,
     scopes: readonly string[] | undefined,
-  ): Promise<JsonRpcResponse | null> {
+    isAuthenticated: boolean,
+    isBatch: boolean,
+    corsHeaders: Record<string, string>,
+    corsOrigin: string | null,
+  ): Promise<{ kind: 'none' } | { kind: 'rpc', response: JsonRpcResponse } | { kind: 'http', response: Response }> {
+    const rpc = (response: JsonRpcResponse) => ({ kind: 'rpc' as const, response })
     if (
       isPlainObject(rawMessage)
       && rawMessage.jsonrpc === '2.0'
@@ -511,37 +537,37 @@ export function createMcpHttpHandler<TPrincipal = unknown>(
       && (Object.hasOwn(rawMessage, 'result') !== Object.hasOwn(rawMessage, 'error'))
     ) {
       // Accept valid incoming JSON-RPC responses with HTTP 202 empty body per Streamable HTTP.
-      return null
+      return { kind: 'none' }
     }
     if (!isPlainObject(rawMessage) || rawMessage.jsonrpc !== '2.0' || typeof rawMessage.method !== 'string' || !rawMessage.method) {
       const idCheck = isPlainObject(rawMessage) ? normalizeJsonRpcId(rawMessage.id) : { valid: false as const }
-      return rpcError(idCheck.valid ? idCheck.id : null, -32600, 'Invalid Request')
+      return rpc(rpcError(idCheck.valid ? idCheck.id : null, -32600, 'Invalid Request'))
     }
     const idCheck = normalizeJsonRpcId(rawMessage.id)
     if (!idCheck.valid)
-      return rpcError(null, -32600, 'Invalid Request: id must be a string or integer')
+      return rpc(rpcError(null, -32600, 'Invalid Request: id must be a string or integer'))
 
     const msg = rawMessage as unknown as JsonRpcRequest
     const isNotification = !idCheck.hasId
     if (msg.params !== undefined && !isPlainObject(msg.params))
-      return isNotification ? null : rpcError(idCheck.id, -32602, 'Invalid params')
+      return isNotification ? { kind: 'none' } : rpc(rpcError(idCheck.id, -32602, 'Invalid params'))
 
     const params = msg.params ?? {}
 
     if (isNotification && msg.method.startsWith('notifications/'))
-      return null
+      return { kind: 'none' }
 
     switch (msg.method) {
       case 'initialize': {
         if (isNotification)
-          return null
+          return { kind: 'none' }
         const requestedVersion = typeof params.protocolVersion === 'string'
           ? params.protocolVersion
           : undefined
         const protocolVersion = requestedVersion && (SUPPORTED_MCP_PROTOCOL_VERSIONS as readonly string[]).includes(requestedVersion)
           ? requestedVersion
           : defaultProtocolVersion
-        return {
+        return rpc({
           jsonrpc: '2.0',
           id: idCheck.id,
           result: {
@@ -554,38 +580,77 @@ export function createMcpHttpHandler<TPrincipal = unknown>(
               version: options.serverVersion,
             },
           },
-        }
+        })
       }
       case 'ping':
-        return isNotification ? null : { jsonrpc: '2.0', id: idCheck.id, result: {} }
+        return isNotification ? { kind: 'none' } : rpc({ jsonrpc: '2.0', id: idCheck.id, result: {} })
       case 'tools/list': {
         if (isNotification)
-          return null
+          return { kind: 'none' }
         const visible = options.tools.filter(tool => hasRequiredScopes(scopes, tool.requiredScopes))
-        return {
+        return rpc({
           jsonrpc: '2.0',
           id: idCheck.id,
           result: {
             tools: visible.map(serializeToolDescriptor),
           },
-        }
+        })
       }
       case 'tools/call': {
         if (isNotification)
-          return null
+          return { kind: 'none' }
         const name = typeof params.name === 'string' ? params.name.trim() : ''
         if (!name)
-          return rpcError(idCheck.id, -32602, 'Missing tool name')
+          return rpc(rpcError(idCheck.id, -32602, 'Missing tool name'))
         if (params.arguments !== undefined && !isPlainObject(params.arguments))
-          return rpcError(idCheck.id, -32602, 'Tool arguments must be an object')
+          return rpc(rpcError(idCheck.id, -32602, 'Tool arguments must be an object'))
         const tool = toolsByName.get(name)
-        if (!tool || !hasRequiredScopes(scopes, tool.requiredScopes))
-          return rpcError(idCheck.id, -32602, `Unknown or unauthorized tool: ${name}`)
+        if (!tool)
+          return rpc(rpcError(idCheck.id, -32602, `Unknown or unauthorized tool: ${name}`))
+        if (!hasRequiredScopes(scopes, tool.requiredScopes)) {
+          if (
+            !isBatch
+            && isAuthenticated
+            && tool.stepUpOnInsufficientScope === true
+            && options.formatInsufficientScopeChallenge
+          ) {
+            const challenge = options.formatInsufficientScopeChallenge({
+              toolName: tool.name,
+              requiredScopes: tool.requiredScopes ?? [],
+              grantedScopes: scopes ?? [],
+            })
+            if (challenge) {
+              const extraHeaders: Record<string, string> = {
+                ...corsHeaders,
+                'www-authenticate': challenge.wwwAuthenticate,
+              }
+              if (corsOrigin)
+                extraHeaders['access-control-expose-headers'] = 'WWW-Authenticate'
+              return {
+                kind: 'http',
+                response: sendJson(403, {
+                  error: 'insufficient_scope',
+                  message: challenge.message ?? 'Insufficient scope to execute this tool.',
+                }, extraHeaders),
+              }
+            }
+          }
+          return rpc(rpcError(idCheck.id, -32602, `Unknown or unauthorized tool: ${name}`))
+        }
         const args = (params.arguments as Record<string, unknown> | undefined) ?? {}
         const effectiveInputSchema = tool.inputSchema ?? DEFAULT_INPUT_SCHEMA
         const inputError = validateAgainstJsonSchema(args, effectiveInputSchema, 'arguments')
         if (inputError)
-          return rpcError(idCheck.id, -32602, `Invalid tool arguments: ${inputError}`)
+          return rpc(rpcError(idCheck.id, -32602, `Invalid tool arguments: ${inputError}`))
+        if (tool.supportsMutationId) {
+          const headerKey = request.headers.get('idempotency-key')
+          if (headerKey !== null) {
+            const normalizedHeader = normalizeMutationId(headerKey)
+            const normalizedArg = normalizeMutationId(args.mutationId)
+            if (!normalizedHeader || !normalizedArg || normalizedHeader !== normalizedArg)
+              return rpc(rpcError(idCheck.id, -32602, 'Invalid tool arguments: Idempotency-Key header does not match arguments.mutationId'))
+          }
+        }
         try {
           const output = await tool.handler(args, {
             request,
@@ -612,25 +677,41 @@ export function createMcpHttpHandler<TPrincipal = unknown>(
             if (outputError)
               throw new Error(`Tool "${name}" returned invalid structuredContent: ${outputError}`)
           }
-          return {
+          return rpc({
             jsonrpc: '2.0',
             id: idCheck.id,
             result: serializedResult,
-          }
+          })
         }
         catch (error) {
-          return {
+          if (error instanceof McpToolDomainError) {
+            const structured = buildStructuredToolErrorPayload(error)
+            const serializedError = JSON.parse(JSON.stringify(structured)) as Record<string, unknown>
+            return rpc({
+              jsonrpc: '2.0',
+              id: idCheck.id,
+              result: {
+                content: [
+                  { type: 'text', text: error.message },
+                  { type: 'text', text: JSON.stringify(serializedError) },
+                ],
+                structuredContent: serializedError,
+                isError: true,
+              },
+            })
+          }
+          return rpc({
             jsonrpc: '2.0',
             id: idCheck.id,
             result: {
               content: [{ type: 'text', text: formatToolError(error, name) }],
               isError: true,
             },
-          }
+          })
         }
       }
       default:
-        return isNotification ? null : rpcError(idCheck.id, -32601, `Method not found: ${msg.method}`)
+        return isNotification ? { kind: 'none' } : rpc(rpcError(idCheck.id, -32601, `Method not found: ${msg.method}`))
     }
   }
 
@@ -650,7 +731,8 @@ export function createMcpHttpHandler<TPrincipal = unknown>(
           ...corsHeaders,
           'cache-control': 'no-store',
           'access-control-allow-methods': 'POST',
-          'access-control-allow-headers': 'Authorization, Content-Type, Accept, MCP-Protocol-Version',
+          'access-control-allow-headers': 'Authorization, Content-Type, Accept, MCP-Protocol-Version, Idempotency-Key',
+          'access-control-expose-headers': 'WWW-Authenticate',
           'access-control-max-age': '600',
         },
       })
@@ -717,12 +799,23 @@ export function createMcpHttpHandler<TPrincipal = unknown>(
       if (payload.length === 0)
         return sendJson(400, rpcError(null, -32600, 'Empty batch request'), corsHeaders)
 
+      const hasIdempotencyHeader = request.headers.get('idempotency-key') !== null
+      let toolCallCount = 0
       const seenIds = new Set<string>()
       for (const item of payload) {
         if (!isPlainObject(item))
           continue
         if (item.method === 'initialize')
           return sendJson(400, rpcError(null, -32600, 'initialize cannot be sent in a batch'), corsHeaders)
+        if (item.method === 'tools/call') {
+          toolCallCount += 1
+          const callName = isPlainObject(item.params) && typeof item.params.name === 'string'
+            ? item.params.name.trim()
+            : ''
+          const targetTool = callName ? toolsByName.get(callName) : undefined
+          if (hasIdempotencyHeader && (targetTool?.supportsMutationId || toolCallCount > 1))
+            return sendJson(400, rpcError(null, -32600, 'Idempotency-Key cannot be used with batched mutation or multiple tool calls'), corsHeaders)
+        }
         const idCheck = normalizeJsonRpcId(item.id)
         if (idCheck.valid && idCheck.hasId && idCheck.id !== null) {
           const typedKey = `${typeof idCheck.id}:${String(idCheck.id)}`
@@ -734,18 +827,20 @@ export function createMcpHttpHandler<TPrincipal = unknown>(
 
       const responses: JsonRpcResponse[] = []
       for (const item of payload) {
-        const res = await dispatchSingle(item, request, principal, scopes)
-        if (res)
-          responses.push(res)
+        const dispatched = await dispatchSingle(item, request, principal, scopes, Boolean(options.authenticate), true, corsHeaders, corsOrigin)
+        if (dispatched.kind === 'rpc')
+          responses.push(dispatched.response)
       }
       if (responses.length === 0)
         return new Response(null, { status: 202, headers: { 'cache-control': 'no-store', ...corsHeaders } })
       return sendJson(200, responses, corsHeaders)
     }
 
-    const single = await dispatchSingle(payload, request, principal, scopes)
-    if (!single)
+    const single = await dispatchSingle(payload, request, principal, scopes, Boolean(options.authenticate), false, corsHeaders, corsOrigin)
+    if (single.kind === 'http')
+      return single.response
+    if (single.kind === 'none')
       return new Response(null, { status: 202, headers: { 'cache-control': 'no-store', ...corsHeaders } })
-    return sendJson(200, single, corsHeaders)
+    return sendJson(200, single.response, corsHeaders)
   }
 }

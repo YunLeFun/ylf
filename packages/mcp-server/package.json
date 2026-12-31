@@ -1,7 +1,7 @@
 {
   "name": "@yunlefun/mcp-server",
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Framework-agnostic Streamable HTTP Remote MCP server SDK with optional YunLeFun OAuth and yunleCard helpers",
   "license": "MIT",
   "repository": {
@@ -32,6 +32,11 @@
       "types": "./dist/cards.d.ts",
       "import": "./dist/cards.mjs",
       "require": "./dist/cards.cjs"
+    },
+    "./mutations": {
+      "types": "./dist/mutations.d.ts",
+      "import": "./dist/mutations.mjs",
+      "require": "./dist/mutations.cjs"
     }
   },
   "main": "./dist/index.mjs",
