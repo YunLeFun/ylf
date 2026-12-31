@@ -30,7 +30,7 @@
     "consola": "^3.2.3"
   },
   "devDependencies": {
-    "unbuild": "^2.0.0",
+    "unbuild": "catalog:",
     "vitest": "catalog:"
   }
 }

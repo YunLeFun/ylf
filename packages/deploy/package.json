@@ -44,6 +44,6 @@
   "devDependencies": {
     "@larksuiteoapi/node-sdk": "^1.66.1",
     "cilicili": "workspace:*",
-    "unbuild": "^2.0.0"
+    "unbuild": "catalog:"
   }
 }

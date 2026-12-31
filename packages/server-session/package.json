@@ -43,6 +43,6 @@
   },
   "devDependencies": {
     "h3": "^1.15.11",
-    "unbuild": "^2.0.0"
+    "unbuild": "catalog:"
   }
 }

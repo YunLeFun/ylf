@@ -29,6 +29,6 @@
     "prepublishOnly": "npm run build"
   },
   "devDependencies": {
-    "unbuild": "^2.0.0"
+    "unbuild": "catalog:"
   }
 }
