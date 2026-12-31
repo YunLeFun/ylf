@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- 新增 `@yunlefun/support-client/catalog`：与 Apple / Android 共用 `apple-support/Resources` 单一真源，提供 `recommendations.json` / `social.json` / 品牌 SVG 矢量校验、过滤、缓存与受限拉取工具。
+- 新增 `@yunlefun/support-client/vue` 与 `./vue/style.css`：提供 `SupportAppsSection`、`SupportSocialSection`、`SupportProductIcon`、`SupportBrandIcon` 预编译 Vue 3 组件，内置真实产品 PNG 图标、离线回退徽章与亮暗主题样式（`vue` 为可选 `peerDependencies`）。
+
 ## 0.4.1
 
 - 统一从公共 `YunLeFun/ylf` 通过 npm OIDC 发布，API 与 0.4.0 兼容。

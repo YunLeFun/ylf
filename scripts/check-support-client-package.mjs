@@ -76,7 +76,7 @@ try {
   for (const entry of entries) {
     assert(!entry.split('/').includes('..'), 'Unsafe archive path')
     assert(['package/package.json', 'package/README.md', 'package/LICENSE'].includes(entry)
-      || /^package\/dist\/[\w./-]+\.(?:mjs|d\.mts)$/.test(entry), `Unexpected package file: ${entry}`)
+      || /^package\/dist\/[\w./-]+\.(?:mjs|d\.mts|d\.ts|css)$/.test(entry), `Unexpected package file: ${entry}`)
   }
   const modes = execFileSync('tar', ['-tvzf', tarball], { encoding: 'utf8' }).trim().split('\n')
   assert(modes.every(line => line.startsWith('-')), 'Package must contain only regular files')
@@ -90,11 +90,17 @@ try {
   assert.equal(metadata.publishConfig.access, 'public')
   assert.equal(metadata.publishConfig.registry, `${registry}/`)
   assert(!metadata.private && !metadata.dependencies && !metadata.optionalDependencies)
+  assert.deepEqual(metadata.sideEffects, ['**/*.css'])
+  assert.equal(metadata.peerDependencies?.vue, '^3.5.0')
+  assert.equal(metadata.peerDependenciesMeta?.vue?.optional, true)
   assert.equal(metadata.bin?.['yunle-support'], './dist/cli.mjs')
-  for (const entry of ['index', 'server', 'feishu', 'cli']) {
+  for (const entry of ['index', 'catalog', 'server', 'feishu', 'cli']) {
     assert(entries.includes(`package/dist/${entry}.mjs`))
     assert(entries.includes(`package/dist/${entry}.d.mts`))
   }
+  assert(entries.includes('package/dist/vue.mjs'))
+  assert(entries.includes('package/dist/vue.css'))
+  assert(entries.includes('package/dist/vue/index.d.ts'))
   assert(entries.includes('package/LICENSE'))
   await writeFile(join(temporary, 'package.json'), JSON.stringify({ name: 'support-sdk-install-check', private: true, type: 'module' }))
   const userconfig = join(temporary, 'empty.npmrc')

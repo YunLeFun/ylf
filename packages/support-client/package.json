@@ -1,8 +1,8 @@
 {
   "name": "@yunlefun/support-client",
   "type": "module",
-  "version": "0.5.0",
-  "description": "YunLeFun Support links and private feedback integration SDK",
+  "version": "0.6.0",
+  "description": "YunLeFun Support links, catalog, Vue sections, and private feedback integration SDK",
   "license": "MIT",
   "homepage": "https://github.com/YunLeFun/ylf/tree/main/packages/support-client#readme",
   "repository": {
@@ -13,12 +13,23 @@
   "bugs": {
     "url": "https://github.com/YunLeFun/ylf/issues"
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.mts",
       "default": "./dist/index.mjs"
     },
+    "./catalog": {
+      "types": "./dist/catalog.d.mts",
+      "default": "./dist/catalog.mjs"
+    },
+    "./vue": {
+      "types": "./dist/vue/index.d.ts",
+      "import": "./dist/vue.mjs"
+    },
+    "./vue/style.css": "./dist/vue.css",
     "./server": {
       "types": "./dist/server.d.mts",
       "node": "./dist/server.mjs"
@@ -44,16 +55,32 @@
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "unbuild",
+    "sync:resources": "node scripts/sync-catalog-resources.mjs",
+    "sync:resources:check": "node scripts/sync-catalog-resources.mjs --check",
+    "build": "node scripts/sync-catalog-resources.mjs --check && unbuild && vite build --config vite.config.vue.ts && vue-tsc -p tsconfig.vue.build.json --declaration --emitDeclarationOnly",
     "dev": "unbuild --stub",
     "prepack": "pnpm run build",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && vue-tsc --noEmit -p tsconfig.vue.json",
     "test": "vitest run test"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "^6.0.1",
+    "@vue/test-utils": "^2.4.6",
+    "happy-dom": "^21.0.4",
     "typescript": "catalog:",
     "unbuild": "catalog:",
-    "vitest": "catalog:"
+    "vite": "^7.3.8",
+    "vitest": "catalog:",
+    "vue": "^3.5.13",
+    "vue-tsc": "^2.2.8"
   }
 }

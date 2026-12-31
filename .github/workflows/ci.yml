@@ -66,7 +66,10 @@ jobs:
         run: pnpm run build
 
       - name: Test
-        run: pnpm exec vitest run --exclude 'packages/comments-vue/**'
+        run: pnpm exec vitest run --exclude 'packages/comments-vue/**' --exclude 'packages/support-client/**'
+
+      - name: Test support-client
+        run: pnpm --filter @yunlefun/support-client test
 
       - name: Test comments-vue
         run: pnpm --filter @yunlefun/comments-vue test

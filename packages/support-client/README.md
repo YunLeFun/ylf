@@ -12,6 +12,26 @@ pnpm add @yunlefun/support-client@^0.4.0
 SDK 源码在 [YunLeFun/ylf](https://github.com/YunLeFun/ylf) 按 MIT 许可维护。Support 服务、业务数据及历史 GitHub Release 归档保持私有；公开 SDK 不改变 API 鉴权要求。
 后续修改与版本发布统一在本仓库进行，发布流程见[发布指南](../../.github/workflows/RELEASING.md)。
 
+## 推荐作品与社交媒体（Web / Vue 3）
+
+0.6.0 起新增 `@yunlefun/support-client/catalog`（框架无关目录数据、校验、缓存与品牌矢量）和 `@yunlefun/support-client/vue`（预编译 Vue 3 组件 `SupportAppsSection` / `SupportSocialSection`），与 Apple（`YunleSupportUI`）及 Android（`fun.yunle:support-ui`）共用 `packages/apple-support/Sources/YunleSupportUI/Resources` 单一真源（`recommendations.json`、`social.json`、`product-*.png`、`BrandAssets.xcassets`）。
+
+```ts
+import { DEFAULT_PRIVACY_POLICY_URL } from '@yunlefun/support-client/catalog'
+import { SupportAppsSection, SupportSocialSection } from '@yunlefun/support-client/vue'
+import '@yunlefun/support-client/vue/style.css'
+```
+
+```vue
+<SupportAppsSection current-product-id="todo" />
+
+<SupportSocialSection @copy-official-account="handleCopyOfficialAccount" />
+```
+
+- 默认**离线优先**：直接渲染打包内置的产品 PNG 与品牌 SVG，避免首屏闪烁或被 CSP `connect-src` 拦截；传入 `remote-refresh` 可按 1 小时缓存后台刷新线上目录。
+- 样式使用低优先级 `:where(.yls-section)` CSS 变量并自动适配 `@yunlefun/ui` token 及亮/暗主题，不依赖宿主 UnoCSS。
+- `vue` 为可选 `peerDependencies`，仅使用主入口、`/catalog`、`/server`、`/feishu` 或 CLI 的项目无需安装 Vue。
+
 ## 跳转入口
 
 现有 URL 构建 API 保持兼容。应用也可直接链接到

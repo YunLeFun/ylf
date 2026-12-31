@@ -1,0 +1,244 @@
+/* Low-specificity defaults aligned with @yunlefun/ui design tokens. */
+:where(.yls-section) {
+  --yls-brand: var(--ylf-c-brand, #006aeb);
+  --yls-text: var(--ylf-c-text, #1d1d1f);
+  --yls-text-muted: var(--ylf-c-text-2, #5e5e63);
+  --yls-text-subtle: var(--ylf-c-text-3, #707075);
+  --yls-border: var(--ylf-c-border, rgb(0 0 0 / 0.08));
+  --yls-surface: color-mix(in srgb, var(--ylf-c-bg, #ffffff) 60%, transparent);
+  --yls-surface-hover: var(--ylf-c-bg-soft, #f5f5f7);
+  --yls-radius: var(--ylf-radius, 12px);
+  --yls-icon-radius: var(--ylf-radius-sm, 8px);
+  --yls-success-text: var(--ylf-status-success-text, #166534);
+  --yls-icon-border: rgb(0 0 0 / 0.08);
+  --yls-badge-indigo-bg: rgb(99 102 241 / 0.12);
+  --yls-badge-indigo-fg: #4f46e5;
+  --yls-badge-orange-bg: rgb(249 115 22 / 0.12);
+  --yls-badge-orange-fg: #ea580c;
+  --yls-badge-blue-bg: rgb(59 130 246 / 0.12);
+  --yls-badge-blue-fg: #2563eb;
+  --yls-badge-cyan-bg: rgb(6 182 212 / 0.12);
+  --yls-badge-cyan-fg: #0891b2;
+}
+
+:where(html.dark) :where(.yls-section) {
+  --yls-brand: var(--ylf-c-brand, #0a84ff);
+  --yls-text: var(--ylf-c-text, #f5f5f7);
+  --yls-text-muted: var(--ylf-c-text-2, #98989d);
+  --yls-text-subtle: var(--ylf-c-text-3, #636366);
+  --yls-border: var(--ylf-c-border, rgb(255 255 255 / 0.08));
+  --yls-surface: color-mix(in srgb, var(--ylf-c-bg, #1c1c1e) 60%, transparent);
+  --yls-surface-hover: var(--ylf-c-bg-soft, #161618);
+  --yls-success-text: var(--ylf-status-success-text, #4ade80);
+  --yls-icon-border: rgb(255 255 255 / 0.12);
+  --yls-badge-indigo-fg: #818cf8;
+  --yls-badge-orange-fg: #fb923c;
+  --yls-badge-blue-fg: #60a5fa;
+  --yls-badge-cyan-fg: #22d3ee;
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(html:not(.light)) :where(.yls-section) {
+    --yls-brand: var(--ylf-c-brand, #0a84ff);
+    --yls-text: var(--ylf-c-text, #f5f5f7);
+    --yls-text-muted: var(--ylf-c-text-2, #98989d);
+    --yls-text-subtle: var(--ylf-c-text-3, #636366);
+    --yls-border: var(--ylf-c-border, rgb(255 255 255 / 0.08));
+    --yls-surface: color-mix(in srgb, var(--ylf-c-bg, #1c1c1e) 60%, transparent);
+    --yls-surface-hover: var(--ylf-c-bg-soft, #161618);
+    --yls-success-text: var(--ylf-status-success-text, #4ade80);
+    --yls-icon-border: rgb(255 255 255 / 0.12);
+    --yls-badge-indigo-fg: #818cf8;
+    --yls-badge-orange-fg: #fb923c;
+    --yls-badge-blue-fg: #60a5fa;
+    --yls-badge-cyan-fg: #22d3ee;
+  }
+}
+
+.yls-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.yls-section__title {
+  margin: 0;
+  padding: 0 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  color: var(--yls-text-muted);
+}
+
+.yls-card {
+  overflow: hidden;
+  border: 1px solid var(--yls-border);
+  border-radius: var(--yls-radius);
+  background: var(--yls-surface);
+}
+
+.yls-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--yls-text);
+  text-decoration: none;
+  transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.yls-row + .yls-row {
+  border-top: 1px solid var(--yls-border);
+}
+
+.yls-row--button {
+  appearance: none;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-top: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.yls-row--button + .yls-row,
+.yls-row + .yls-row--button {
+  border-top: 1px solid var(--yls-border);
+}
+
+.yls-row:hover {
+  background: var(--yls-surface-hover);
+}
+
+.yls-row:focus-visible {
+  outline: 2px solid var(--yls-brand);
+  outline-offset: -2px;
+}
+
+.yls-row__content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.yls-row__title {
+  display: block;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--yls-text);
+}
+
+.yls-row__subtitle {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--yls-text-muted);
+}
+
+.yls-row__label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.yls-row__value {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--yls-text-muted);
+}
+
+.yls-row__trailing {
+  flex: 0 0 auto;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--yls-text-subtle);
+}
+
+.yls-row__trailing--copied {
+  color: var(--yls-success-text);
+}
+
+.yls-product-icon {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: block;
+  width: 2rem;
+  height: 2rem;
+  object-fit: cover;
+  border-radius: var(--yls-icon-radius);
+  border: 0.5px solid var(--yls-icon-border);
+}
+
+.yls-product-badge {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--yls-icon-radius);
+}
+
+.yls-product-badge__glyph {
+  width: 1rem;
+  height: 1rem;
+}
+
+.yls-product-badge--indigo {
+  background: var(--yls-badge-indigo-bg);
+  color: var(--yls-badge-indigo-fg);
+}
+
+.yls-product-badge--orange {
+  background: var(--yls-badge-orange-bg);
+  color: var(--yls-badge-orange-fg);
+}
+
+.yls-product-badge--blue {
+  background: var(--yls-badge-blue-bg);
+  color: var(--yls-badge-blue-fg);
+}
+
+.yls-product-badge--cyan {
+  background: var(--yls-badge-cyan-bg);
+  color: var(--yls-badge-cyan-fg);
+}
+
+.yls-brand-icon {
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.yls-brand-icon--wechat {
+  color: #07c160;
+}
+
+.yls-brand-icon--github,
+.yls-brand-icon--x {
+  color: var(--yls-text);
+}
+
+.yls-brand-icon--bilibili {
+  color: #fb7299;
+}
+
+.yls-brand-icon--website {
+  color: var(--yls-brand);
+}
+
+.yls-copy-notice {
+  margin: 0;
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--yls-success-text);
+}

@@ -2,6 +2,12 @@ import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import process from 'node:process'
 import { buildSupportUrl, createSupportClient, SupportApiError, SupportClientError } from '@yunlefun/support-client'
+import {
+  DEFAULT_RECOMMENDATIONS,
+  DEFAULT_SOCIAL_LINKS,
+  filterRecommendations,
+  isOfficialYunleUrl,
+} from '@yunlefun/support-client/catalog'
 import { createFeishuTicketMirror, projectTicketMirror, syncSupportTickets } from '@yunlefun/support-client/feishu'
 import { createSupportAgentClient, createSupportServerClient, SupportApiError as ServerApiError } from '@yunlefun/support-client/server'
 
@@ -9,6 +15,10 @@ async function main() {
   assert.equal(SupportApiError, ServerApiError)
   assert.notEqual(SupportApiError, SupportClientError)
   assert.equal(new URL(buildSupportUrl({ product: 'drive', intent: 'feedback' })).searchParams.get('product'), 'drive')
+  assert.equal(filterRecommendations(DEFAULT_RECOMMENDATIONS, 'todo').some(item => item.id === 'todo'), false)
+  assert.equal(DEFAULT_SOCIAL_LINKS.some(item => item.id === 'wechat'), true)
+  assert.equal(isOfficialYunleUrl('https://todo.yunle.fun'), true)
+  assert.equal(isOfficialYunleUrl('https://evil.example'), false)
   const root = await import('@yunlefun/support-client')
   assert.equal(root.createFeishuTicketMirror, undefined)
   assert.equal(root.createSupportServerClient, undefined)
@@ -46,7 +56,7 @@ async function main() {
   } })
   assert.deepEqual(await syncSupportTickets({ productId: 'drive', source: { query: async () => ({ items: [row] }) }, mirror }), { dryRun: true, pages: 1, records: 1, created: 0, updated: 0, newer: 0 })
   assert.equal(writes, 0)
-  console.log('Installed package: all three entry points, signatures, safe receipt, error identity, whitelist and dry-run passed')
+  console.log('Installed package: catalog, root, server, and feishu entry points passed')
 }
 
 main().catch((error) => {
