@@ -6,6 +6,33 @@ YunLeFun CLI，需要 Node.js 20.19 或更高版本。无需全局安装时可�
 pnpm dlx ylf [command]
 ```
 
+## 管理自己的应用
+
+```bash
+ylf app login
+ylf app list --json
+ylf app get http --json
+ylf app icon set http ./logo.png --dry-run --json
+ylf app icon set http ./logo.png
+ylf app icon set http ./logo-dark.png --dark
+ylf app icon set http ./mark.png --mark
+ylf app logout
+```
+
+在本机浏览器打开终端打印的链接，确认授权后返回终端。应用命令使用独立的短期云乐坊账号会话，过期后重新登录。Pages 的 `ylf auth login` 保持独立。系统凭据存储不可用时使用权限为 0600 的 `ylf/apps-auth.json`。自动化可通过受保护的环境变量 `YLF_APP_ACCESS_TOKEN` 注入平台 API 访问令牌，优先于本地会话。退出只清除本地应用会话，不撤销已签发令牌，也不清除环境变量。
+
+`list` 和 `get` 仅读取当前账号的应用。用应用 slug 定位，不能使用市场短名替代。权限与归属由服务端验证。使用 `--json` 时，成功结果写入标准输出，错误写入标准错误并以非零状态退出。
+
+`icon set` 接受静态 PNG、JPEG、WebP（最多 4000 万像素），等比缩放并透明补边到 1024 × 1024，输出 PNG 不超过 4 MiB。默认更新浅色完整图标，`--mark` 选择主体图案，`--dark` 选择对应深色版本。先设置对应浅色版本。`--dry-run` 会读取应用并检查图片，不上传或保存，也不保证服务端最终接受写入。
+
+保存会创建应用版本，保留其他可编辑字段，不执行公开市场投稿。上传与保存分两步，保存失败时可能已产生未引用的图片。遇到 HTTP 412 或连接中断，先运行 `get` 检查当前版本，再决定是否重试。
+
+面向 Agent 的操作说明随包提供，见 [ylf-app Skill](skills/ylf-app/SKILL.md)。
+
+### 源码联调
+
+在仓库根目录运行 `pnpm --filter @yunlefun/auth build` 和 `pnpm --filter ylf build`，再用 `node packages/ylf/bin/index.js app --help`。上线登录功能前须由认证服务发布 `ylf-apps-cli` 原生客户端配置，回调为 `http://127.0.0.1:43822/oauth/callback`，资源为 `https://api.yunle.fun`，使用 PKCE S256 和显式授权。
+
 ## YunLeFun Pages
 
 将静态构建目录部署到 `pages.yunle.fun/<project>/`：

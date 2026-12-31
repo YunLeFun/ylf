@@ -12,7 +12,10 @@ export async function main() {
   }
   catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    console.error(`✖ ${message}`)
+    if (process.argv[2] === 'app' && process.argv.includes('--json'))
+      console.error(JSON.stringify({ error: message }))
+    else
+      console.error(`✖ ${message}`)
     process.exitCode = 1
   }
 }

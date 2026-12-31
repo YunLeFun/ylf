@@ -3,6 +3,7 @@ import yargs from 'yargs'
 import { hideBin } from 'yargs/helpers'
 
 import { version } from '../../package.json'
+import { registerAppCommand } from './app'
 import { registerAuthCommand } from './auth'
 import { registerPagesCommand } from './pages'
 import { registerReleaseCommand } from './release'
@@ -25,6 +26,7 @@ cli.command('hello', 'Prints "Hello, World!"', () => {
 
 registerTencentCloudCommand(cli)
 registerAuthCommand(cli)
+registerAppCommand(cli)
 registerPagesCommand(cli)
 registerReleaseCommand(cli)
 

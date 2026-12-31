@@ -130,8 +130,8 @@ jobs:
           pnpm --filter @yunlefun/comments build
           pnpm --filter @yunlefun/comments-vue build
 
-      - name: Build workspace deps for mcp-server
-        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/mcp-server'
+      - name: Build auth SDK for mcp-server and ylf
+        if: steps.check.outputs.skip == 'false' && (steps.pkg.outputs.dir == 'packages/mcp-server' || steps.pkg.outputs.dir == 'packages/ylf')
         run: pnpm --filter @yunlefun/auth build
 
       # ylf 等包直接发布 TS 源码、没有 build 脚本，这里按需跳过
@@ -144,6 +144,12 @@ jobs:
           else
             echo "无 build 脚本，跳过构建"
           fi
+
+      - name: Validate ylf CLI
+        if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/ylf'
+        run: |
+          pnpm --filter ylf test
+          node packages/ylf/bin/index.js app icon set --help
 
       - name: Validate deploy-cnb
         if: steps.check.outputs.skip == 'false' && steps.pkg.outputs.dir == 'packages/deploy-cnb'

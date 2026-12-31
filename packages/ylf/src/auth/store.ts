@@ -6,7 +6,7 @@ import path from 'node:path'
 import process from 'node:process'
 
 const KEYCHAIN_SERVICE = 'fun.yunle.ylf-cli'
-const KEYCHAIN_ACCOUNT = 'default'
+type Account = 'default' | 'apps'
 
 export interface StoredAuthSession {
   version: 1
@@ -76,6 +76,8 @@ export class FileAuthTokenStore implements AuthTokenStore {
 }
 
 class MacOsKeychainTokenStore implements AuthTokenStore {
+  constructor(private readonly account: Account) {}
+
   readonly kind = 'keychain' as const
   readonly location = 'macOS Keychain'
 
@@ -83,7 +85,7 @@ class MacOsKeychainTokenStore implements AuthTokenStore {
     const result = await runCommand('security', [
       'find-generic-password',
       '-a',
-      KEYCHAIN_ACCOUNT,
+      this.account,
       '-s',
       KEYCHAIN_SERVICE,
       '-w',
@@ -104,7 +106,7 @@ class MacOsKeychainTokenStore implements AuthTokenStore {
       'add-generic-password',
       '-U',
       '-a',
-      KEYCHAIN_ACCOUNT,
+      this.account,
       '-s',
       KEYCHAIN_SERVICE,
       '-w',
@@ -118,7 +120,7 @@ class MacOsKeychainTokenStore implements AuthTokenStore {
     await runCommand('security', [
       'delete-generic-password',
       '-a',
-      KEYCHAIN_ACCOUNT,
+      this.account,
       '-s',
       KEYCHAIN_SERVICE,
     ], undefined, true)
@@ -126,6 +128,8 @@ class MacOsKeychainTokenStore implements AuthTokenStore {
 }
 
 class LinuxSecretServiceTokenStore implements AuthTokenStore {
+  constructor(private readonly account: Account) {}
+
   readonly kind = 'keychain' as const
   readonly location = 'Secret Service'
 
@@ -135,7 +139,7 @@ class LinuxSecretServiceTokenStore implements AuthTokenStore {
       'service',
       KEYCHAIN_SERVICE,
       'account',
-      KEYCHAIN_ACCOUNT,
+      this.account,
     ], undefined, true)
     if (result.code !== 0 || !result.stdout.trim())
       return null
@@ -154,7 +158,7 @@ class LinuxSecretServiceTokenStore implements AuthTokenStore {
       'service',
       KEYCHAIN_SERVICE,
       'account',
-      KEYCHAIN_ACCOUNT,
+      this.account,
     ], JSON.stringify(session))
     if (result.code !== 0)
       throw new Error('无法写入 Secret Service')
@@ -166,26 +170,28 @@ class LinuxSecretServiceTokenStore implements AuthTokenStore {
       'service',
       KEYCHAIN_SERVICE,
       'account',
-      KEYCHAIN_ACCOUNT,
+      this.account,
     ], undefined, true)
   }
 }
 
 export async function createAuthTokenStore(options: {
+  account?: Account
   platform?: NodeJS.Platform
   filePath?: string
 } = {}): Promise<AuthTokenStore> {
+  const account = options.account ?? 'default'
   const platform = options.platform ?? process.platform
   if (platform === 'darwin' && await commandAvailable('security'))
-    return new MacOsKeychainTokenStore()
+    return new MacOsKeychainTokenStore(account)
   if (platform === 'linux' && await commandAvailable('secret-tool'))
-    return new LinuxSecretServiceTokenStore()
-  return new FileAuthTokenStore(options.filePath)
+    return new LinuxSecretServiceTokenStore(account)
+  return new FileAuthTokenStore(options.filePath ?? defaultAuthFile(account))
 }
 
-function defaultAuthFile(): string {
+function defaultAuthFile(account: Account = 'default'): string {
   const base = process.env.XDG_CONFIG_HOME || path.join(homedir(), '.config')
-  return path.join(base, 'ylf', 'auth.json')
+  return path.join(base, 'ylf', account === 'apps' ? 'apps-auth.json' : 'auth.json')
 }
 
 async function commandAvailable(command: string): Promise<boolean> {
