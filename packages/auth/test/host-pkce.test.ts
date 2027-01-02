@@ -209,3 +209,29 @@ it('keeps mismatched site and client registrations out of the native bridge', as
   expect(invoke).not.toHaveBeenCalled()
   expect(navigate).toHaveBeenCalledOnce()
 })
+
+it('defers sessionStorage access in receiveWebsiteLogin and normalizes blocked storage', () => {
+  const { location, replaceState } = setup('resume')
+  Object.defineProperty(window, 'sessionStorage', {
+    configurable: true,
+    get() {
+      throw new DOMException('Blocked', 'SecurityError')
+    },
+  })
+
+  location.pathname = '/auth/callback'
+  location.search = `?state=ylf_ios_${'b'.repeat(43)}&iss=${issuer}&code=c`
+  expect(receiveWebsiteLogin()).toBeNull()
+  expect(replaceState).toHaveBeenCalledWith(null, '', '/auth/callback')
+  expect(location.replace.mock.calls[0]![0]).toMatch(/^yunlefun:\/\/resume\/oidc\?/)
+
+  replaceState.mockClear()
+  location.search = '?code=c&state=s'
+  expect(receiveWebsiteLogin()).toEqual({ search: '?code=c&state=s' })
+
+  replaceState.mockClear()
+  location.search = ''
+  location.hash = `#ylf=${'c'.repeat(43)}`
+  expect(() => receiveWebsiteLogin()).toThrow('transaction_storage_unavailable')
+  expect(replaceState).toHaveBeenCalledWith(null, '', '/auth/callback')
+})

@@ -47,6 +47,19 @@ function resolveEligibleHost(options: EligibleOptions): PKCEHost | null {
   return host
 }
 
+function resolveHostStorage(
+  provided?: Pick<Storage, 'getItem' | 'removeItem'>,
+): Pick<Storage, 'getItem' | 'removeItem'> | undefined {
+  if (provided)
+    return provided
+  try {
+    return window.sessionStorage
+  }
+  catch {
+    return undefined
+  }
+}
+
 function clearOwnedTransaction(
   storage: Pick<Storage, 'getItem' | 'removeItem'> | undefined,
   storageKey: string,
@@ -101,7 +114,7 @@ export async function requestWebsiteLogin(options: StartAuthLoginOptions): Promi
 
   const { url, state } = await startAuthLogin({ ...options, navigate: () => {} })
   const storageKey = options.storageKey ?? YLF_AUTH_TRANSACTION_STORAGE_KEY
-  const storage = options.storage ?? window.sessionStorage
+  const storage = resolveHostStorage(options.storage)
   const challenge = new URL(url).searchParams.get('code_challenge')
   if (!challenge) {
     clearOwnedTransaction(storage, storageKey, state)
@@ -146,13 +159,18 @@ export async function startWebsiteLogin(options: StartAuthLoginOptions): Promise
   const params = new URLSearchParams(result.search)
   const code = params.get('code')!
   const state = params.get('state')!
-  window.sessionStorage.setItem(key, JSON.stringify({ state, code, binding: result.binding }))
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify({ state, code, binding: result.binding }))
+  }
+  catch {
+    throw new Error('transaction_storage_unavailable')
+  }
   window.location.replace(`/auth/callback#ylf=${state}`)
 }
 
 /** Relay only the tagged system-browser callback to the fixed, site-specific host session. */
 export function receiveWebsiteLogin(): { search: string, binding?: string } | null {
-  const { location, history, sessionStorage } = window
+  const { location, history } = window
   const params = new URLSearchParams(location.search)
   const state = params.get('state') ?? ''
   const site = location.hostname.split('.')[0]!
@@ -179,7 +197,15 @@ export function receiveWebsiteLogin(): { search: string, binding?: string } | nu
     return { search: location.search }
   const expected = location.hash.slice(5)
   history.replaceState(null, '', location.pathname)
-  const raw = sessionStorage.getItem(key)
+  let storage: Storage
+  let raw: string | null
+  try {
+    storage = window.sessionStorage
+    raw = storage.getItem(key)
+  }
+  catch {
+    throw new Error('transaction_storage_unavailable')
+  }
   let result: { state: string, code: string, binding: string } | null = null
   try {
     result = JSON.parse(raw ?? 'null')
@@ -189,12 +215,22 @@ export function receiveWebsiteLogin(): { search: string, binding?: string } | nu
   }
   if (!result || typeof result.state !== 'string' || !/^[\w-]{43}$/.test(result.state)
     || typeof result.code !== 'string' || typeof result.binding !== 'string' || !HEX_64_RE.test(result.binding)) {
-    sessionStorage.removeItem(key)
+    try {
+      storage.removeItem(key)
+    }
+    catch {
+      // Preserve invalid_callback classification when cleanup also fails.
+    }
     throw new Error('invalid_callback')
   }
   if (expected !== result.state)
     throw new Error('invalid_callback')
-  sessionStorage.removeItem(key)
+  try {
+    storage.removeItem(key)
+  }
+  catch {
+    throw new Error('transaction_storage_unavailable')
+  }
   const search = new URLSearchParams({ code: result.code, state: expected, iss: issuer }).toString()
   return { search, binding: result.binding }
 }

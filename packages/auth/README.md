@@ -65,7 +65,7 @@ else if (result === 'unsupported')
 Web Resume（`web-resume-web`，受众 `https://api.yunle.fun`）及其他需要保持当前文档不重载的站点，
 可从 0.7.3 起使用 `canUseWebsiteLogin`（仅用于界面展示）与 `requestWebsiteLogin` 原地完成宿主授权；
 仅在返回 `{ status: 'unsupported' }` 时回退到浏览器跳转，`canIUse` 抛错会失败关闭并抛出 `authorization_failed`。
-返回 `null` 表示已交回系统会话。其余结果先校验授权事务和签发方，换码后用
+`receiveWebsiteLogin` 返回 `null` 表示已交回系统会话。其余结果先校验授权事务和签发方，换码后用
 `matchesWebsiteAccount` 核对账号，再保存会话。新增站点需同步登记客户端、受众、回调地址及宿主白名单。
 
 ## 1. 纯 SPA 接入（`@yunlefun/auth/session`）
