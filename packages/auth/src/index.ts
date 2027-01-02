@@ -31,7 +31,14 @@ export type {
 } from './client'
 export { createHostLogin } from './host'
 export type { HostLoginOptions, HostLoginResult } from './host'
-export { matchesWebsiteAccount, receiveWebsiteLogin, startWebsiteLogin } from './host-pkce'
+export {
+  canUseWebsiteLogin,
+  matchesWebsiteAccount,
+  receiveWebsiteLogin,
+  requestWebsiteLogin,
+  startWebsiteLogin,
+} from './host-pkce'
+export type { WebsiteLoginResult } from './host-pkce'
 export {
   buildAuthorizationUrl,
   buildLogoutUrl,
